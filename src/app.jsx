@@ -13,6 +13,7 @@ import Followups from './pages/Followups.jsx';
 import Projects, { ProjectPage } from './pages/Projects.jsx';
 import Habits from './pages/Habits.jsx';
 import Metrics from './pages/Metrics.jsx';
+import Weights from './pages/Weights.jsx';
 import Goals from './pages/Goals.jsx';
 import Learning from './pages/Learning.jsx';
 import Notebook from './pages/Notebook.jsx';
@@ -32,6 +33,7 @@ export const ROUTES = {
   projects: { title: 'المشاريع', icon: 'projects', C: Projects },
   project: { title: 'مشروع', icon: 'projects', C: ProjectPage, hidden: true },
   habits: { title: 'العادات', icon: 'habits', C: Habits },
+  weights: { title: 'الأوزان', icon: 'scale', C: Weights },
   metrics: { title: 'المؤشرات', icon: 'metrics', C: Metrics },
   goals: { title: 'الأهداف', icon: 'goals', C: Goals },
   calendar: { title: 'الأسبوع', icon: 'week', C: Week, hidden: true },
@@ -47,7 +49,7 @@ export const ROUTES = {
 const SIDE_GROUPS = [
   ['', ['today', 'week', 'tasks', 'followups']],
   ['المشاريع والأهداف', ['projects', 'goals']],
-  ['أنا', ['habits', 'metrics', 'learning', 'notebook']],
+  ['أنا', ['habits', 'weights', 'metrics', 'learning', 'notebook']],
   ['الأفكار', ['capture', 'inbox', 'notes', 'review']],
   ['', ['settings']],
 ];

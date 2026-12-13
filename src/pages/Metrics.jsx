@@ -80,11 +80,12 @@ function HabitChart({ h, days }) {
 export default function Metrics() {
   useStore();
   const [days, setDays] = useState(30);
-  const ms = M.metrics();
+  const ms = M.metrics().filter((m) => m.id !== 'm-weight');
   const hs = M.habits().filter((h) => h.kind === 'number' || h.kind === 'time');
   return (
     <div>
       <div class="row"><h1 style={{ flex: 1 }}>المؤشرات</h1><button class="btn dark sm" onClick={() => openSheet(<MetricEditor isNew m={{ id: S.uid('m-'), name: '', unit: '', frequency: 'weekly', direction: 'down', target: null }} />)}><Icon name="plus" size={16} />مؤشر</button></div>
+      <a class="card row" href="#/weights" style={{ marginBottom: 12, gap: 10 }}><Icon name="scale" /><b style={{ flex: 1 }}>الوزن صار له صفحة خاصة</b><span class="muted small">افتح الأوزان ←</span></a>
       <div class="grid two">{ms.map((m) => <MetricCard key={m.id} m={m} />)}</div>
       <Section title="من العادات" action={<Chips value={days} onChange={setDays} options={[[7, 'أسبوع'], [30, 'شهر'], [90, '3 شهور']]} />}>
         <div class="grid two">{hs.map((h) => <HabitChart key={h.id} h={h} days={days} />)}</div>

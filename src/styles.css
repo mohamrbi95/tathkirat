@@ -366,3 +366,28 @@ code { font-family: ui-monospace, monospace; font-size: 12.5px; background: var(
 .habit .ctl .chips { max-width: 100% !important; }
 html, body { max-width: 100%; }
 .main { overflow-x: clip; }
+
+/* ===== الأوزان ===== */
+.whero { display: flex; gap: 20px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
+.wbig { font-size: clamp(52px, 12vw, 76px); font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
+.wgoal { text-align: end; }
+.wchart svg { touch-action: pan-y; cursor: crosshair; }
+.whover { min-height: 20px; margin-top: 6px; }
+.wtable { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 560px; }
+.wtable th, .wtable td { padding: 10px 12px; text-align: start; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.wtable th { font-weight: 500; color: var(--muted); font-size: 12px; }
+.wtable tr:last-child td { border-bottom: 0; }
+.wyear { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); margin-bottom: 10px; overflow: hidden; }
+.wyear summary { display: flex; gap: 10px; align-items: baseline; padding: 12px 16px; cursor: pointer; list-style: none; }
+.wyear summary::-webkit-details-marker { display: none; }
+.wyear[open] summary { border-bottom: 1px solid var(--line); }
+.wlist { display: flex; flex-direction: column; }
+.wrow { display: grid; grid-template-columns: 74px 58px 52px minmax(0, 1fr); gap: 8px; align-items: center; padding: 9px 16px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: start; color: inherit; font: inherit; cursor: pointer; }
+.wrow:last-child { border-bottom: 0; }
+.wrow:hover { background: var(--surface-2); }
+.wrow .wv { font-weight: 700; font-size: 15px; }
+.wrow .wn { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) { .wrow { grid-template-columns: 62px 50px 46px minmax(0, 1fr); padding: 9px 12px; } .wgoal { text-align: start; } }
+.weights .grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1100px) { .weights .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .weights .stat { padding: 12px; } .weights .stat .v { font-size: 26px; } }

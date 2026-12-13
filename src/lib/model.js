@@ -5,7 +5,7 @@ import { today, addDays, dow, parse, diffDays, hmToMin, monthKey, addMonths, wee
 export const F = {
   tasks: 'tasks.json', projects: 'projects.json', followups: 'followups.json', habits: 'habits.json',
   metrics: 'metrics.json', goals: 'goals.json', inbox: 'inbox.json', notes: 'notes.json',
-  learning: 'learning.json', reviews: 'reviews.json', settings: 'settings.json',
+  learning: 'learning.json', reviews: 'reviews.json', settings: 'settings.json', weights: 'weights.json',
   habitLog: (ym) => `habit-logs/${ym}.json`,
   metricLog: (y) => `metric-logs/${y}.json`,
 };
@@ -183,6 +183,18 @@ export const metrics = () => S.items(F.metrics).filter((m) => !m.archived);
 export const metricLogs = (mid) => metricLogPaths().flatMap((p) => S.items(p)).filter((x) => x.metricId === mid).sort((a, b) => (a.date < b.date ? -1 : 1));
 export function addMetricLog(mid, iso, value) {
   S.upsert(F.metricLog(iso.slice(0, 4)), { id: `${mid}_${iso}`, metricId: mid, date: iso, value: +value });
+}
+
+// ===== الأوزان (weights.json) =====
+export const weightLogs = () => S.items(F.weights).filter((x) => x.kind === 'log').sort((a, b) => (a.date < b.date ? -1 : 1));
+export const weightGoals = () => S.items(F.weights).filter((x) => x.kind === 'goal').sort((a, b) => (a.date < b.date ? -1 : 1));
+export function addWeight(iso, value, note = '') {
+  const id = 'w-' + iso;
+  const old = S.items(F.weights).find((x) => x.id === id);
+  S.upsert(F.weights, { ...(old || {}), id, kind: 'log', date: iso, value: value === '' || value == null ? null : +value, note });
+}
+export function setWeightGoal(iso, value, note = '') {
+  S.upsert(F.weights, { id: 'wg-' + iso, kind: 'goal', date: iso, value: +value, note });
 }
 
 // ===== الأهداف =====
