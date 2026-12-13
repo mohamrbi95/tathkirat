@@ -1,0 +1,211 @@
+// منطق البيانات: المهام المتكررة والتصنيف والعادات والمراحل
+import * as S from './store.js';
+import { today, addDays, dow, parse, diffDays, hmToMin, monthKey, addMonths, weekDays } from './dates.js';
+
+export const F = {
+  tasks: 'tasks.json', projects: 'projects.json', followups: 'followups.json', habits: 'habits.json',
+  metrics: 'metrics.json', goals: 'goals.json', inbox: 'inbox.json', notes: 'notes.json',
+  learning: 'learning.json', reviews: 'reviews.json', settings: 'settings.json',
+  habitLog: (ym) => `habit-logs/${ym}.json`,
+  metricLog: (y) => `metric-logs/${y}.json`,
+};
+export const CORE = [F.tasks, F.projects, F.followups, F.habits, F.metrics, F.goals, F.inbox, F.notes, F.settings];
+export const recentHabitLogPaths = (n = 4) => { const m = monthKey(today()); return Array.from({ length: n }, (_, i) => F.habitLog(addMonths(m, -i))); };
+export const metricLogPaths = () => { const y = +today().slice(0, 4); return [F.metricLog(y), F.metricLog(y - 1)]; };
+
+export const settings = () => S.items(F.settings).find((x) => x.id === 'main') || {};
+export const projects = (all = false) => S.items(F.projects).filter((p) => all || !p.archived);
+export const projectById = (id) => S.items(F.projects).find((p) => p.id === id);
+
+const norm = (s) => (s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+export function classify(text, list = projects()) {
+  const t = norm(text);
+  let best = null, bestLen = 0;
+  for (const p of list) {
+    if (p.archived) continue;
+    for (const k of [p.name, ...(p.keywords || [])]) {
+      const nk = norm(k).trim();
+      if (nk.length > 1 && t.includes(nk) && nk.length > bestLen) { best = p.id; bestLen = nk.length; }
+    }
+  }
+  return best;
+}
+
+// ===== المهام =====
+export const tasks = () => S.items(F.tasks);
+export const isRecurring = (t) => t.repeat && t.repeat.type && t.repeat.type !== 'none';
+
+export function occursOn(t, iso) {
+  if (!isRecurring(t)) return t.date === iso;
+  if (!t.date || iso < t.date) return false;
+  if (t.repeat.until && iso > t.repeat.until) return false;
+  switch (t.repeat.type) {
+    case 'daily': return true;
+    case 'weekly': return (t.repeat.days || [dow(t.date)]).includes(dow(iso));
+    case 'monthly': return parse(iso).getUTCDate() === parse(t.date).getUTCDate();
+    default: return false;
+  }
+}
+export const isDoneOn = (t, iso) => (isRecurring(t) ? (t.completions || []).includes(iso) || (t.skips || []).includes(iso) : t.status === 'done');
+
+// مهام يوم معين (المتكررة تظهر كنسخة)
+export function tasksOn(iso, { includeDone = true } = {}) {
+  return tasks()
+    .filter((t) => t.status !== 'postponed' && occursOn(t, iso))
+    .map((t) => ({ ...t, _date: iso, _done: isDoneOn(t, iso) }))
+    .filter((t) => includeDone || !t._done)
+    .sort(byTime);
+}
+export const byTime = (a, b) => (a.time || '99') < (b.time || '99') ? -1 : (a.time || '99') > (b.time || '99') ? 1 : prioRank(a) - prioRank(b);
+export const prioRank = (t) => ({ urgent: 0, important: 1, normal: 2 }[t.priority] ?? 2);
+
+export function overdue() {
+  const t0 = today();
+  const out = [];
+  for (const t of tasks()) {
+    if (t.status === 'postponed') continue;
+    if (!isRecurring(t)) {
+      if (t.status === 'open' && t.date && t.date < t0) out.push({ ...t, _date: t.date, _done: false });
+    } else if (t.repeat.type !== 'daily') {
+      // آخر نسخة فاتت وما انعملت (خلال 7 أيام)
+      for (let i = 1; i <= 31; i++) {
+        const d = addDays(t0, -i);
+        if (d < t.date) break;
+        if (occursOn(t, d)) { if (!isDoneOn(t, d) && i <= 7) out.push({ ...t, _date: d, _done: false }); break; }
+      }
+    }
+  }
+  return out.sort((a, b) => (a._date < b._date ? -1 : 1));
+}
+
+export function toggleTask(t, iso = t._date || t.date) {
+  if (isRecurring(t)) {
+    const c = new Set(t.completions || []);
+    c.has(iso) ? c.delete(iso) : c.add(iso);
+    S.patch(F.tasks, t.id, { completions: [...c].sort().slice(-400) });
+  } else {
+    const done = t.status !== 'done';
+    S.patch(F.tasks, t.id, { status: done ? 'done' : 'open', completedAt: done ? new Date().toISOString() : null });
+  }
+}
+export function newTask(fields = {}) {
+  return {
+    id: S.uid('t'), title: '', date: today(), time: null, area: 'personal', projectId: null, priority: 'normal',
+    mine: true, person: '', status: 'open', repeat: { type: 'none' }, subtasks: [], note: '', alarm: false,
+    inCalendar: false, completedAt: null, completions: [], source: 'site', ...fields,
+  };
+}
+export const saveTask = (t) => { const { _date, _done, ...clean } = t; return S.upsert(F.tasks, clean); };
+
+// ===== العادات =====
+export const habits = () => S.items(F.habits).filter((h) => !h.archived).sort((a, b) => (a.order || 99) - (b.order || 99));
+export const habitLogs = () => recentHabitLogPaths(6).flatMap((p) => S.items(p));
+export const logId = (hid, iso) => `${hid}_${iso}`;
+export function logValue(hid, iso) {
+  const p = F.habitLog(monthKey(iso));
+  const l = S.items(p).find((x) => x.id === logId(hid, iso));
+  return l ? l.value : undefined;
+}
+export function setLog(hid, iso, value) {
+  const p = F.habitLog(monthKey(iso));
+  if (value === undefined || value === null || value === '') S.remove(p, logId(hid, iso));
+  else S.upsert(p, { id: logId(hid, iso), habitId: hid, date: iso, value });
+}
+export const isScheduled = (h, iso) => (h.days || [0, 1, 2, 3, 4, 5, 6]).includes(dow(iso));
+
+// وقت النوم بعد منتصف الليل يعتبر متأخر (01:00 = 25:00)
+const sleepMin = (hm) => { const m = hmToMin(hm); return m < 12 * 60 ? m + 1440 : m; };
+export function isSuccess(h, v) {
+  if (v === undefined || v === null || v === '') return false;
+  switch (h.kind) {
+    case 'bool': return v === true;
+    case 'number': return h.direction === 'down' ? +v <= +h.target : +v >= +h.target;
+    case 'time':
+      if (h.mode === 'early') return sleepMin(v) <= sleepMin(h.target);
+      return Math.abs(hmToMin(v) - hmToMin(h.target)) <= (h.tolerance ?? 30);
+    case 'choice': return (h.good || []).includes(v);
+    default: return !!v;
+  }
+}
+export const successOn = (h, iso) => isSuccess(h, logValue(h.id, iso));
+
+export function streak(h) {
+  let d = today();
+  if (!successOn(h, d)) d = addDays(d, -1);
+  let n = 0;
+  for (let i = 0; i < 400; i++) {
+    if (!isScheduled(h, d)) { d = addDays(d, -1); continue; }
+    if (!successOn(h, d)) break;
+    n++; d = addDays(d, -1);
+  }
+  return n;
+}
+export function bestStreak(h, days = 180) {
+  let best = 0, cur = 0;
+  for (let i = days; i >= 0; i--) {
+    const d = addDays(today(), -i);
+    if (!isScheduled(h, d)) continue;
+    if (successOn(h, d)) { cur++; best = Math.max(best, cur); } else if (i > 0) cur = 0;
+  }
+  return best;
+}
+// المراحل: 0..3. تحتاج 3 ثم 7 ثم 14 يوم متواصل للانتقال. الانقطاع يرجع مرحلة وحدة بس
+export const STAGE_NEED = [3, 7, 14];
+export function stage(h) {
+  const start = (h.createdAt || '').slice(0, 10) || addDays(today(), -120);
+  let from = addDays(today(), -170);
+  if (start > from) from = start;
+  let s = 0, run = 0;
+  const t0 = today();
+  for (let d = from; d <= t0; d = addDays(d, 1)) {
+    if (!isScheduled(h, d)) continue;
+    if (successOn(h, d)) {
+      run++;
+      if (s < 3 && run >= STAGE_NEED[s]) { s++; run = 0; }
+    } else if (d < t0) {
+      if (s > 0) s--;
+      run = 0;
+    }
+  }
+  return { stage: s, run, need: s < 3 ? STAGE_NEED[s] : null };
+}
+export function rate(h, fromIso, toIso) {
+  let ok = 0, n = 0;
+  for (let d = fromIso; d <= toIso; d = addDays(d, 1)) {
+    if (!isScheduled(h, d) || d > today()) continue;
+    n++; if (successOn(h, d)) ok++;
+  }
+  return n ? ok / n : null;
+}
+
+// ===== المؤشرات =====
+export const metrics = () => S.items(F.metrics).filter((m) => !m.archived);
+export const metricLogs = (mid) => metricLogPaths().flatMap((p) => S.items(p)).filter((x) => x.metricId === mid).sort((a, b) => (a.date < b.date ? -1 : 1));
+export function addMetricLog(mid, iso, value) {
+  S.upsert(F.metricLog(iso.slice(0, 4)), { id: `${mid}_${iso}`, metricId: mid, date: iso, value: +value });
+}
+
+// ===== الأهداف =====
+export function goalProgress(g) {
+  const parts = [];
+  const ts = (g.taskIds || []).map((id) => tasks().find((t) => t.id === id)).filter(Boolean);
+  if (ts.length) parts.push(ts.filter((t) => t.status === 'done').length / ts.length);
+  const hs = (g.habitIds || []).map((id) => habits().find((h) => h.id === id)).filter(Boolean);
+  for (const h of hs) { const r = rate(h, addDays(today(), -29), today()); if (r !== null) parts.push(r); }
+  if (!parts.length) return g.manualProgress || 0;
+  return parts.reduce((a, b) => a + b, 0) / parts.length;
+}
+
+// ===== المتابعات =====
+export const followups = () => S.items(F.followups);
+export const staleFollowups = (days = settings().followupDays || 3) =>
+  followups().filter((f) => f.status !== 'done' && diffDays(today(), f.lastMentioned || f.since) >= days);
+
+// ===== إحصاءات الأسبوع =====
+export function weekStats(iso = today()) {
+  const days = weekDays(iso);
+  let done = 0, total = 0;
+  for (const d of days) for (const t of tasksOn(d)) { if (d > today()) continue; total++; if (t._done) done++; }
+  const hr = habits().map((h) => rate(h, days[0], days[6])).filter((x) => x !== null);
+  return { done, total, habitRate: hr.length ? hr.reduce((a, b) => a + b, 0) / hr.length : null, overdue: overdue().length };
+}
