@@ -80,6 +80,12 @@ function toRiyadh(dt) {
   return { date, time };
 }
 
+export async function deleteEvent(acc, id) {
+  const token = getToken(acc);
+  if (!token) { const e = new Error('يحتاج تجديد'); e.expired = true; throw e; }
+  return api(token, `/calendars/primary/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export async function addEvent(acc, { title, date, start, end, allDay, description }) {
   const token = getToken(acc);
   if (!token) { const e = new Error('يحتاج تجديد'); e.expired = true; throw e; }

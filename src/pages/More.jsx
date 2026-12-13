@@ -6,7 +6,6 @@ import Icon from '../components/Icon.jsx';
 const ITEMS = [
   ['tasks', 'المهام', 'tasks', 'كل المهام بفلاتر'],
   ['followups', 'المتابعات', 'followups', 'اللي تنتظره من غيرك'],
-  ['calendar', 'التقويم', 'calendar', 'الشغل والشخصي مع بعض'],
   ['goals', 'الأهداف', 'goals', 'هدف أكبر ليومك'],
   ['metrics', 'المؤشرات', 'metrics', 'الوزن والأرقام'],
   ['learning', 'التعلم', 'learning', 'قنواتك وقوائمك'],

@@ -323,6 +323,8 @@ textarea.input { min-height: 96px; resize: vertical; line-height: 1.6; }
 
 /* ===== التقويم ===== */
 .cal-day { margin-bottom: 18px; }
+.mini-task.ev { background: transparent; border-style: dashed; }
+.mini-task.ev .tm { display: flex; align-items: center; gap: 4px; }
 .event { display: flex; gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 6px; border-inline-start: 3px solid var(--muted); font-size: 14px; }
 .event.work { border-inline-start-color: #3d5afe; }
 .event.personal { border-inline-start-color: var(--accent); }

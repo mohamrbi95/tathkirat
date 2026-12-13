@@ -14,7 +14,6 @@ import Projects, { ProjectPage } from './pages/Projects.jsx';
 import Habits from './pages/Habits.jsx';
 import Metrics from './pages/Metrics.jsx';
 import Goals from './pages/Goals.jsx';
-import Calendar from './pages/Calendar.jsx';
 import Learning from './pages/Learning.jsx';
 import Notebook from './pages/Notebook.jsx';
 import Notes from './pages/Notes.jsx';
@@ -35,7 +34,7 @@ export const ROUTES = {
   habits: { title: 'العادات', icon: 'habits', C: Habits },
   metrics: { title: 'المؤشرات', icon: 'metrics', C: Metrics },
   goals: { title: 'الأهداف', icon: 'goals', C: Goals },
-  calendar: { title: 'التقويم', icon: 'calendar', C: Calendar },
+  calendar: { title: 'الأسبوع', icon: 'week', C: Week, hidden: true },
   learning: { title: 'التعلم', icon: 'learning', C: Learning },
   notebook: { title: 'دفتر التعلم', icon: 'notebook', C: Notebook },
   notes: { title: 'الملاحظات', icon: 'notes', C: Notes },
@@ -46,7 +45,7 @@ export const ROUTES = {
   more: { title: 'المزيد', icon: 'more', C: More, hidden: true },
 };
 const SIDE_GROUPS = [
-  ['', ['today', 'week', 'tasks', 'followups', 'calendar']],
+  ['', ['today', 'week', 'tasks', 'followups']],
   ['المشاريع والأهداف', ['projects', 'goals']],
   ['أنا', ['habits', 'metrics', 'learning', 'notebook']],
   ['الأفكار', ['capture', 'inbox', 'notes', 'review']],

@@ -1,13 +1,14 @@
+// مواعيد تقويم قوقل: جلب، عرض، إضافة، حذف. صفحة الأسبوع تعرضها مع المهام.
 import { useState, useEffect } from 'preact/hooks';
 import * as M from '../lib/model.js';
 import * as G from '../lib/google.js';
-import { today, weekDays, addDays, DAY_NAMES, dow, gregLabel, hm12, hijriLabel, isoWeekLabel } from '../lib/dates.js';
-import { prayerList } from '../lib/prayer.js';
-import { useStore, openSheet, closeSheet, SheetHead, Field, Seg, Switch, toast } from '../components/ui.jsx';
-import { openTask } from '../components/tasks.jsx';
+import { today, DAY_NAMES, dow, gregLabel, hm12 } from '../lib/dates.js';
+import { openSheet, closeSheet, SheetHead, Field, Seg, Switch, toast } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 
-const ACC = { work: 'الشغل', personal: 'الشخصي' };
+export const ACC = { work: 'الشغل', personal: 'الشخصي' };
+export const ACC_COLOR = { work: '#3d5afe', personal: 'var(--accent)' };
+const emailOf = (acc) => { const s = M.settings(); return acc === 'work' ? s.workEmail : s.personalEmail; };
 
 function EventEditor({ init }) {
   const s = M.settings();
@@ -18,7 +19,7 @@ function EventEditor({ init }) {
     if (!e.title.trim()) return;
     setBusy(true);
     try {
-      if (!G.getToken(e.acc)) await G.connect(e.acc, e.acc === 'work' ? s.workEmail : s.personalEmail, s.googleClientId);
+      if (!G.getToken(e.acc)) await G.connect(e.acc, emailOf(e.acc), s.googleClientId);
       await G.addEvent(e.acc, e);
       closeSheet(); toast(`انضاف في تقويم ${ACC[e.acc]}`);
       window.dispatchEvent(new Event('tk-cal'));
@@ -41,86 +42,86 @@ function EventEditor({ init }) {
 }
 export const openEventEditor = (init = {}) => openSheet(<EventEditor init={init} />);
 
-export default function Calendar() {
-  useStore();
-  const s = M.settings();
-  const [ws, setWs] = useState(today());
-  const days = weekDays(ws);
-  const [events, setEvents] = useState({ work: [], personal: [] });
-  const [err, setErr] = useState({});
-  const [showPrayer, setShowPrayer] = useState(true);
-  const [, bump] = useState(0);
+// رابط قوقل يفتح بنفس الحساب (مو الحساب الافتراضي في المتصفح)
+const gLink = (e) => {
+  const em = emailOf(e.acc);
+  return e.link + (em ? (e.link.includes('?') ? '&' : '?') + 'authuser=' + encodeURIComponent(em) : '');
+};
 
-  const load = async () => {
-    const out = { work: [], personal: [] }, e = {};
-    for (const acc of ['work', 'personal']) {
-      if (!G.getToken(acc)) { if (G.wasLinked(acc)) e[acc] = 'expired'; continue; }
-      try { out[acc] = await G.listEvents(acc, days[0], days[6]); } catch (x) { e[acc] = x.expired ? 'expired' : x.message; }
-    }
-    setEvents(out); setErr(e);
+function EventSheet({ e }) {
+  const [busy, setBusy] = useState(false);
+  const del = async () => {
+    if (!confirm(`تحذف "${e.title}" من تقويم ${ACC[e.acc]}؟`)) return;
+    setBusy(true);
+    try { await G.deleteEvent(e.acc, e.id); closeSheet(); toast('انحذف من التقويم'); window.dispatchEvent(new Event('tk-cal')); }
+    catch (x) { toast(x.message); } finally { setBusy(false); }
   };
-  useEffect(() => { load(); const on = () => load(); window.addEventListener('tk-cal', on); return () => window.removeEventListener('tk-cal', on); }, [days[0]]);
-
-  const link = async (acc) => {
-    try { await G.connect(acc, acc === 'work' ? s.workEmail : s.personalEmail, s.googleClientId); bump((x) => x + 1); load(); }
-    catch (x) { setErr((o) => ({ ...o, [acc]: x.message })); if (acc === 'work' && /تمنع/.test(x.message)) toast('حساب الشغل ممنوع. التقويم يشتغل بالجيميل بس، ومواعيد الشغل يضيفها Claude في المحادثة'); }
-  };
-
   return (
     <div>
-      <div class="eyebrow"><span class="pill-date num">{isoWeekLabel(ws)}</span><span class="hijri num">{hijriLabel(days[0])}</span></div>
-      <div class="row">
-        <h1 style={{ flex: 1, margin: 0 }}>التقويم</h1>
-        <button class="icon-btn" onClick={() => setWs(addDays(ws, -7))}><Icon name="chevR" /></button>
-        <button class="btn sm" onClick={() => setWs(today())}>اليوم</button>
-        <button class="icon-btn" onClick={() => setWs(addDays(ws, 7))}><Icon name="chevL" /></button>
+      <SheetHead title={e.title} />
+      <div class="stack" style={{ gap: 10 }}>
+        <div class="row small"><span class="dot" style={{ background: ACC_COLOR[e.acc] }} />تقويم {ACC[e.acc]}</div>
+        <div class="row small num"><Icon name="calendar" size={16} />{DAY_NAMES[dow(e.date)]} {gregLabel(e.date)} · {e.allDay ? 'طول اليوم' : `${hm12(e.start)}${e.end && e.end !== e.start ? ' - ' + hm12(e.end) : ''}`}</div>
+        {e.location && <div class="small muted">{e.location}</div>}
+        {e.alarmFor && <div class="card small" style={{ background: 'var(--surface-2)' }}>هذا منبّه للمهمة "{e.alarmFor}". لو حذفته تبقى المهمة.</div>}
+        <a class="btn" href={gLink(e)} target="_blank" rel="noopener">افتح في تقويم قوقل</a>
+        <button class="btn danger" onClick={del} disabled={busy}>{busy ? 'يحذف...' : 'احذف من التقويم'}</button>
       </div>
-      <div class="grid two" style={{ margin: '16px 0' }}>
-        {['work', 'personal'].map((acc) => {
-          const on = !!G.getToken(acc);
-          return (
-            <div class="card row" style={{ padding: 12 }}>
-              <span class="dot" style={{ width: 12, height: 12, background: acc === 'work' ? '#3d5afe' : 'var(--accent)' }} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <b class="small">{ACC[acc]}</b>
-                <div class="tiny muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{err[acc] && err[acc] !== 'expired' ? err[acc] : acc === 'work' ? s.workEmail : s.personalEmail}</div>
-              </div>
-              {on ? <span class="tag" style={{ color: 'var(--green)' }}>مربوط</span> : <button class="btn sm" onClick={() => link(acc)}>{G.wasLinked(acc) ? 'تجديد' : 'ربط'}</button>}
-            </div>
-          );
-        })}
-      </div>
-      {!s.googleClientId && <div class="card small" style={{ marginBottom: 14, background: 'var(--highlight)', color: '#222' }}>عشان تربط قوقل، حط Client ID في <a href="#/settings" style={{ textDecoration: 'underline' }}>الإعدادات</a>.</div>}
-      <div class="row" style={{ marginBottom: 10 }}>
-        <Switch label="أوقات الصلاة" checked={showPrayer} onChange={setShowPrayer} />
-        <span class="spacer" />
-        <button class="btn dark sm" onClick={() => openEventEditor({ date: ws })}><Icon name="plus" size={16} />موعد</button>
-      </div>
-      {days.map((d) => {
-        const ev = [...events.work, ...events.personal].filter((e) => e.date === d);
-        const ts = M.tasksOn(d).filter((t) => t.time);
-        const rows = [
-          ...ev.map((e) => ({ k: e.acc + e.id, t: e.allDay ? '00:00' : e.start, e })),
-          ...ts.map((t) => ({ k: 't' + t.id, t: t.time, task: t })),
-          ...(showPrayer ? prayerList(d).filter((p) => p.key !== 'sunrise').map((p) => ({ k: p.key, t: p.time, p })) : []),
-        ].sort((a, b) => (a.t < b.t ? -1 : 1));
-        return (
-          <div class="cal-day">
-            <div class="row" style={{ marginBottom: 8 }}><h3 style={{ color: d === today() ? 'var(--accent)' : undefined }}>{DAY_NAMES[dow(d)]}</h3><span class="small muted num">{gregLabel(d)}</span></div>
-            {rows.map((r) => r.p ? (
-              <div class="event prayer" key={r.k}><b>{r.p.name}</b><span class="num">{hm12(r.p.time)}</span></div>
-            ) : r.e ? (
-              <a class={'event ' + r.e.acc} href={r.e.link} target="_blank" rel="noopener" key={r.k}>
-                <span class="num small" style={{ minWidth: 62 }}>{r.e.allDay ? 'طول اليوم' : hm12(r.e.start)}</span><span style={{ flex: 1 }}>{r.e.title}</span>
-              </a>
-            ) : (
-              <div class="event" key={r.k} onClick={() => openTask(r.task)} style={{ cursor: 'pointer', opacity: r.task._done ? 0.5 : 1 }}>
-                <span class="num small" style={{ minWidth: 62 }}>{hm12(r.task.time)}</span><span style={{ flex: 1 }}>{r.task.title}</span><span class="tag">مهمة</span>
-              </div>
-            ))}
-          </div>
-        );
-      })}
+    </div>
+  );
+}
+export const openEvent = (e) => openSheet(<EventSheet e={e} />);
+
+const norm = (s) => (s || '').replace(/[⏰🔔‏‎]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+// يدمج منبهات المهام: موعد بنفس عنوان مهمة في نفس اليوم ما ينعرض مرتين
+export function mergeDay(tasks, events) {
+  const byTitle = new Map(tasks.map((t) => [norm(t.title), t]));
+  const alarms = new Map();
+  const rest = [];
+  for (const e of events) {
+    const t = byTitle.get(norm(e.title));
+    if (t) alarms.set(t.id, { ...e, alarmFor: t.title });
+    else rest.push(e);
+  }
+  return { events: rest, alarms };
+}
+
+export function useCalEvents(days) {
+  const [events, setEvents] = useState([]);
+  const [state, setState] = useState({});
+  const load = async () => {
+    const out = [], st = {};
+    for (const acc of ['work', 'personal']) {
+      if (!G.getToken(acc)) { st[acc] = G.wasLinked(acc) ? 'expired' : 'off'; continue; }
+      try { out.push(...(await G.listEvents(acc, days[0], days[6]))); st[acc] = 'on'; }
+      catch (x) { st[acc] = x.expired ? 'expired' : 'error'; }
+    }
+    setEvents(out); setState(st);
+  };
+  useEffect(() => {
+    load();
+    const on = () => load();
+    window.addEventListener('tk-cal', on);
+    document.addEventListener('visibilitychange', on);
+    return () => { window.removeEventListener('tk-cal', on); document.removeEventListener('visibilitychange', on); };
+  }, [days[0]]);
+  return { events, state };
+}
+
+// شريط صغير: يطلع بس لما حساب يحتاج تجديد
+export function CalBar({ state }) {
+  const s = M.settings();
+  const need = ['work', 'personal'].filter((a) => state[a] === 'expired' || state[a] === 'error');
+  if (!need.length) return null;
+  const renew = async (acc) => {
+    try { await G.connect(acc, emailOf(acc), s.googleClientId); window.dispatchEvent(new Event('tk-cal')); }
+    catch (x) { toast(x.message); }
+  };
+  return (
+    <div class="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+      <span class="small muted">مواعيد قوقل تحتاج تجديد:</span>
+      {need.map((a) => <button class="btn sm" onClick={() => renew(a)}><span class="dot" style={{ background: ACC_COLOR[a] }} />{ACC[a]}</button>)}
     </div>
   );
 }
