@@ -51,7 +51,7 @@ export default function Projects() {
     const fu = M.followups().filter((f) => f.projectId === p.id && f.status !== 'done').length;
     return (
       <a class="tile" href={'#/project/' + p.id} style={{ opacity: p.archived ? 0.5 : 1 }}>
-        <div class="row"><span class="ic" style={{ background: p.color, color: '#fff', fontWeight: 700 }}>{p.name[0]}</span><span class="spacer" /><span class="tag">{p.area === 'work' ? 'شغل' : 'شخصي'}</span></div>
+        <div class="row"><span class="ic" style={{ background: p.color, color: '#fff', fontWeight: 700 }}>{p.name.replace(/^ال/, '')[0]}</span><span class="spacer" /><span class="tag">{p.area === 'work' ? 'شغل' : 'شخصي'}</span></div>
         <b>{p.name}</b>
         <span class="num">{open} مفتوحة · {done} منجزة{fu ? ` · ${fu} متابعة` : ''}</span>
         <Progress value={mine.length ? done / mine.length : 0} />
