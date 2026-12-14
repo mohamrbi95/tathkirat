@@ -25,6 +25,10 @@ export function getToken(acc) {
   } catch {}
   return null;
 }
+// كم دقيقة باقي على انتهاء الربط (0 = منتهي)
+export function minutesLeft(acc) {
+  try { const t = JSON.parse(localStorage.getItem(LS(acc))); return t ? Math.max(0, Math.floor((t.exp - Date.now()) / 60000)) : 0; } catch { return 0; }
+}
 export const wasLinked = (acc) => !!localStorage.getItem(LS(acc));
 export const unlink = (acc) => localStorage.removeItem(LS(acc));
 
@@ -66,7 +70,7 @@ export async function listEvents(acc, fromIso, toIso) {
   const q = new URLSearchParams({ timeMin: `${fromIso}T00:00:00+03:00`, timeMax: `${toIso}T23:59:59+03:00`, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeZone: 'Asia/Riyadh' });
   const j = await api(token, `/calendars/primary/events?${q}`);
   return (j.items || []).map((e) => ({
-    id: e.id, acc, title: e.summary || '(بدون عنوان)', link: e.htmlLink, location: e.location || '',
+    id: e.id, acc, recurringEventId: e.recurringEventId || null, title: e.summary || '(بدون عنوان)', link: e.htmlLink, location: e.location || '',
     allDay: !!e.start.date,
     date: e.start.date || toRiyadh(e.start.dateTime).date,
     start: e.start.dateTime ? toRiyadh(e.start.dateTime).time : null,
@@ -86,11 +90,12 @@ export async function deleteEvent(acc, id) {
   return api(token, `/calendars/primary/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export async function addEvent(acc, { title, date, start, end, allDay, description }) {
+export async function addEvent(acc, { title, date, start, end, allDay, description, alarm }) {
   const token = getToken(acc);
   if (!token) { const e = new Error('يحتاج تجديد'); e.expired = true; throw e; }
   const body = allDay || !start
     ? { summary: title, description, start: { date }, end: { date: addDays(date, 1) } }
     : { summary: title, description, start: { dateTime: `${date}T${start}:00`, timeZone: 'Asia/Riyadh' }, end: { dateTime: `${date}T${end || start}:00`, timeZone: 'Asia/Riyadh' } };
+  if (alarm) { body.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] }; body.transparency = 'transparent'; }
   return api(token, '/calendars/primary/events', { method: 'POST', body: JSON.stringify(body) });
 }

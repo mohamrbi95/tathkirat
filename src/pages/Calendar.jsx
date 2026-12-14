@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'preact/hooks';
 import * as M from '../lib/model.js';
 import * as G from '../lib/google.js';
-import { today, DAY_NAMES, dow, gregLabel, hm12 } from '../lib/dates.js';
+import { today, DAY_NAMES, dow, gregLabel, hm12, addDays, nowHM, hmToMin, minToHm } from '../lib/dates.js';
 import { openSheet, closeSheet, SheetHead, Field, Seg, Switch, toast } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 
@@ -98,6 +98,7 @@ export function useCalEvents(days) {
       catch (x) { st[acc] = x.expired ? 'expired' : 'error'; }
     }
     setEvents(out); setState(st);
+    syncAlarms();
   };
   useEffect(() => {
     load();
@@ -122,6 +123,85 @@ export function CalBar({ state }) {
     <div class="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
       <span class="small muted">مواعيد قوقل تحتاج تجديد:</span>
       {need.map((a) => <button class="btn sm" onClick={() => renew(a)}><span class="dot" style={{ background: ACC_COLOR[a] }} />{ACC[a]}</button>)}
+    </div>
+  );
+}
+
+// ===== منبهات المهام في التقويم =====
+// كل مهمة لها منبه ووقت خلال أسبوعين لازم يكون لها موعد بتنبيه في تقويم حسابها (الشغل أو الشخصي).
+// ومنبهات المهام الشخصية اللي انحطت في تقويم الشغل (Claude يكتب في تقويم الشغل) تنتقل للشخصي.
+let syncing = false;
+export async function syncAlarms(force = false) {
+  const last = +localStorage.getItem('tk.alarmSync') || 0;
+  if (syncing || (!force && Date.now() - last < 5 * 60000)) return;
+  if (!G.getToken('personal') && !G.getToken('work')) return;
+  syncing = true;
+  try {
+    localStorage.setItem('tk.alarmSync', String(Date.now()));
+    const from = today(), to = addDays(from, 13), now = nowHM();
+    const want = [];
+    for (let i = 0; i < 14; i++) {
+      const d = addDays(from, i);
+      for (const t of M.tasksOn(d)) {
+        if (!t.alarm || !t.time || t._done) continue;
+        if (d === from && t.time < now) continue;
+        want.push({ acc: t.area === 'work' ? 'work' : 'personal', date: d, time: t.time, title: t.title });
+      }
+    }
+    const ev = {};
+    for (const acc of ['work', 'personal']) {
+      if (!G.getToken(acc)) continue;
+      try { ev[acc] = await G.listEvents(acc, from, to); } catch { /* يتجاهل */ }
+    }
+    const has = (acc, w) => (ev[acc] || []).some((e) => e.date === w.date && norm(e.title) === norm(w.title));
+    let changed = false;
+    for (const w of want) {
+      if (!ev[w.acc] || has(w.acc, w)) continue;
+      try {
+        await G.addEvent(w.acc, { title: '⏰ ' + w.title, date: w.date, start: w.time, end: minToHm(hmToMin(w.time) + 15), alarm: true });
+        ev[w.acc].push({ date: w.date, title: w.title });
+        changed = true;
+      } catch { /* يتجاهل */ }
+    }
+    if (ev.work && ev.personal) {
+      const done = new Set();
+      for (const e of ev.work) {
+        if (!/^\s*⏰/.test(e.title)) continue;
+        const w = want.find((x) => x.acc === 'personal' && x.date === e.date && norm(x.title) === norm(e.title));
+        if (!w || !has('personal', w)) continue;
+        const id = e.recurringEventId || e.id;
+        if (done.has(id)) continue;
+        done.add(id);
+        try { await G.deleteEvent('work', id); changed = true; } catch { /* يتجاهل */ }
+      }
+    }
+    if (changed) window.dispatchEvent(new Event('tk-cal'));
+  } finally { syncing = false; }
+}
+
+// بطاقة واضحة في صفحة اليوم: تطلع لما حساب قوقل يحتاج تجديد
+export function RenewBanner() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((x) => x + 1), 30000);
+    const on = () => tick((x) => x + 1);
+    window.addEventListener('tk-cal', on);
+    document.addEventListener('visibilitychange', on);
+    syncAlarms();
+    return () => { clearInterval(id); window.removeEventListener('tk-cal', on); document.removeEventListener('visibilitychange', on); };
+  }, []);
+  const s = M.settings();
+  if (!s.googleClientId) return null;
+  const need = ['work', 'personal'].filter((a) => G.wasLinked(a) && !G.getToken(a));
+  if (!need.length) return null;
+  const renew = async (acc) => {
+    try { await G.connect(acc, emailOf(acc), s.googleClientId); toast('انربط ' + ACC[acc] + ' ✓'); window.dispatchEvent(new Event('tk-cal')); syncAlarms(true); }
+    catch (x) { toast(x.message); }
+  };
+  return (
+    <div class="renew card">
+      <div class="renew-txt"><Icon name="calendar" size={20} /><div><b>التقويم يحتاج تجديد</b><div class="tiny muted">قوقل يطلب التجديد كل ساعة. ضغطة وحدة لكل حساب</div></div></div>
+      <div class="renew-btns">{need.map((a) => <button class="btn dark sm" onClick={() => renew(a)}><span class="dot" style={{ background: ACC_COLOR[a] }} />جدّد {ACC[a]}</button>)}</div>
     </div>
   );
 }

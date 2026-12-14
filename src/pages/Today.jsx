@@ -5,6 +5,7 @@ import { today, DAY_NAMES, dow, gregLabel, hijriLabel, nowHM, hm12, diffDays } f
 import { prayerList } from '../lib/prayer.js';
 import { useStore, Section, Empty } from '../components/ui.jsx';
 import { TaskItem, TaskList, openQuickAdd } from '../components/tasks.jsx';
+import { RenewBanner } from './Calendar.jsx';
 import { HabitRow } from '../components/habits.jsx';
 import Icon from '../components/Icon.jsx';
 
@@ -26,8 +27,9 @@ export default function Today() {
   const name = M.settings().name || '';
 
   // خط اليوم: المهام بوقت + أوقات الصلاة + الحين
-  const timed = open.filter((t) => t.time);
-  const untimed = open.filter((t) => !t.time);
+  // المنجز يبقى مكانه مشطوب
+  const timed = list.filter((t) => t.time);
+  const untimed = [...list.filter((t) => !t.time)].sort((a, b) => (a._done ? 1 : 0) - (b._done ? 1 : 0));
   const rows = [
     ...timed.map((t) => ({ k: 't' + t.id, time: t.time, t })),
     ...prayerList(d).map((p) => ({ k: 'p' + p.key, time: p.time, p })),
@@ -43,6 +45,8 @@ export default function Today() {
         <span class="hijri num">{hijriLabel(d)}</span>
       </div>
       <h1 class="hero">{greet()}{name ? ` يا ${name}` : ''}</h1>
+
+      <RenewBanner />
 
       <div class="grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
         <div class="stat"><div class="v num">{open.length}</div><div class="k">باقي اليوم</div></div>
@@ -69,7 +73,8 @@ export default function Today() {
           )}
         </div>
         {untimed.length > 0 && <div style={{ marginTop: 12 }}><div class="small muted" style={{ marginBottom: 8 }}>بدون وقت</div><TaskList list={untimed} /></div>}
-        {!open.length && <div style={{ marginTop: 10 }}><Empty>{done.length ? 'خلصت كل مهام اليوم. عافية عليك 👏' : 'ما فيه مهام اليوم. اضغط + وأضف'}</Empty></div>}
+        {!list.length && <div style={{ marginTop: 10 }}><Empty>ما فيه مهام اليوم. اضغط + وأضف</Empty></div>}
+        {!open.length && done.length > 0 && <div class="small muted" style={{ marginTop: 10 }}>خلصت كل مهام اليوم. عافية عليك 👏</div>}
       </Section>
 
       {habits.length > 0 && (
@@ -91,9 +96,6 @@ export default function Today() {
         </Section>
       )}
 
-      {done.length > 0 && (
-        <Section title="انجز اليوم" count={done.length}><TaskList list={done} /></Section>
-      )}
 
       {inboxNew > 0 && (
         <a class="card row" href="#/inbox" style={{ marginTop: 26 }}>
