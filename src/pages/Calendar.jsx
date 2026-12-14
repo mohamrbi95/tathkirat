@@ -12,14 +12,14 @@ const emailOf = (acc) => { const s = M.settings(); return acc === 'work' ? s.wor
 
 function EventEditor({ init }) {
   const s = M.settings();
-  const [e, setE] = useState({ title: '', date: today(), start: '10:00', end: '11:00', allDay: false, acc: G.getToken('personal') ? 'personal' : 'work', ...init });
+  const [e, setE] = useState({ title: '', date: today(), start: '10:00', end: '11:00', allDay: false, acc: G.ready('personal') ? 'personal' : 'work', ...init });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setE((x) => ({ ...x, [k]: v }));
   const save = async () => {
     if (!e.title.trim()) return;
     setBusy(true);
     try {
-      if (!G.getToken(e.acc)) await G.connect(e.acc, emailOf(e.acc), s.googleClientId);
+      if (!G.ready(e.acc)) await G.connect(e.acc, emailOf(e.acc), s.googleClientId);
       await G.addEvent(e.acc, e);
       closeSheet(); toast(`انضاف في تقويم ${ACC[e.acc]}`);
       window.dispatchEvent(new Event('tk-cal'));
@@ -93,7 +93,7 @@ export function useCalEvents(days) {
   const load = async () => {
     const out = [], st = {};
     for (const acc of ['work', 'personal']) {
-      if (!G.getToken(acc)) { st[acc] = G.wasLinked(acc) ? 'expired' : 'off'; continue; }
+      if (!G.ready(acc)) { st[acc] = G.wasLinked(acc) ? 'expired' : 'off'; continue; }
       try { out.push(...(await G.listEvents(acc, days[0], days[6]))); st[acc] = 'on'; }
       catch (x) { st[acc] = x.expired ? 'expired' : 'error'; }
     }
@@ -134,7 +134,7 @@ let syncing = false;
 export async function syncAlarms(force = false) {
   const last = +localStorage.getItem('tk.alarmSync') || 0;
   if (syncing || (!force && Date.now() - last < 5 * 60000)) return;
-  if (!G.getToken('personal') && !G.getToken('work')) return;
+  if (!G.ready('personal') && !G.ready('work')) return;
   syncing = true;
   try {
     localStorage.setItem('tk.alarmSync', String(Date.now()));
@@ -150,7 +150,7 @@ export async function syncAlarms(force = false) {
     }
     const ev = {};
     for (const acc of ['work', 'personal']) {
-      if (!G.getToken(acc)) continue;
+      if (!G.ready(acc)) continue;
       try { ev[acc] = await G.listEvents(acc, from, to); } catch { /* يتجاهل */ }
     }
     const has = (acc, w) => (ev[acc] || []).some((e) => e.date === w.date && norm(e.title) === norm(w.title));
@@ -192,7 +192,7 @@ export function RenewBanner() {
   }, []);
   const s = M.settings();
   if (!s.googleClientId) return null;
-  const need = ['work', 'personal'].filter((a) => G.wasLinked(a) && !G.getToken(a));
+  const need = ['work', 'personal'].filter((a) => G.wasLinked(a) && !G.ready(a));
   if (!need.length) return null;
   const renew = async (acc) => {
     try { await G.connect(acc, emailOf(acc), s.googleClientId); toast('انربط ' + ACC[acc] + ' ✓'); window.dispatchEvent(new Event('tk-cal')); syncAlarms(true); }

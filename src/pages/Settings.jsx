@@ -74,10 +74,12 @@ export default function Settings() {
           <Row label="الإيميل الشخصي"><input class="input" dir="ltr" style={{ maxWidth: 260 }} value={s.personalEmail || ''} onChange={(e) => setS('personalEmail', e.currentTarget.value.trim())} /></Row>
           {['work', 'personal'].map((acc) => (
             <Row label={`تقويم ${acc === 'work' ? 'الشغل' : 'الشخصي'}`}>
-              {G.getToken(acc) ? <span class="row"><span class="tag" style={{ color: 'var(--green)' }}>مربوط</span><button class="btn sm ghost" onClick={() => { G.unlink(acc); toast('انفك الربط'); }}>فك</button></span>
+              {G.scriptUrl(acc) ? <span class="tag" style={{ color: 'var(--green)' }}>ربط دائم</span> : G.getToken(acc) ? <span class="row"><span class="tag" style={{ color: 'var(--green)' }}>مربوط</span><button class="btn sm ghost" onClick={() => { G.unlink(acc); toast('انفك الربط'); }}>فك</button></span>
                 : <button class="btn sm" onClick={() => G.connect(acc, acc === 'work' ? s.workEmail : s.personalEmail, s.googleClientId).then(() => toast('انربط ✓')).catch((e) => toast(e.message))}>{G.wasLinked(acc) ? 'تجديد' : 'ربط'}</button>}
             </Row>
           ))}
+          <div style={{ height: 10 }} />
+          <ScriptLinks />
           <div style={{ height: 10 }} />
           <Field label="مفتاح YouTube API (ينحفظ في هالجهاز بس)"><input class="input" dir="ltr" type="password" value={yt} onInput={(e) => setYt(e.currentTarget.value)} onChange={() => { Y.setKey(yt); toast('انحفظ المفتاح'); }} placeholder="AIza..." /></Field>
         </div>
@@ -95,6 +97,30 @@ export default function Settings() {
         </div>
       </Section>
       <p class="tiny muted" style={{ marginTop: 20, textAlign: 'center' }}>تذكيراتي · نسخة 1.0</p>
+    </div>
+  );
+}
+
+// الربط الدائم: رابط سكربت قوقل لكل حساب (ينحفظ في هالجهاز بس لأنه سري)
+function ScriptLinks() {
+  const [v, setV] = useState({ work: G.scriptUrl('work'), personal: G.scriptUrl('personal') });
+  const save = async (acc) => {
+    const url = (v[acc] || '').trim();
+    if (!url) { G.setScriptUrl(acc, ''); toast('انشال الرابط'); window.dispatchEvent(new Event('tk-cal')); return; }
+    if (!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec\?k=/.test(url)) { toast('الرابط لازم يبدأ بـ https://script.google.com/macros/s/ وفيه ?k='); return; }
+    try { await G.testScript(url); G.setScriptUrl(acc, url); toast('اشتغل الربط الدائم ✓'); window.dispatchEvent(new Event('tk-cal')); }
+    catch (e) { toast(e.message); }
+  };
+  return (
+    <div>
+      <div class="small" style={{ marginBottom: 8 }}><b>الربط الدائم</b> <span class="muted">(سكربت قوقل، ما يحتاج تجديد. ينحفظ في هالجهاز بس)</span></div>
+      {['work', 'personal'].map((acc) => (
+        <div class="row" style={{ gap: 8, marginBottom: 8 }}>
+          <span class="small" style={{ width: 60 }}>{acc === 'work' ? 'الشغل' : 'الشخصي'}</span>
+          <input class="input" dir="ltr" type="password" style={{ flex: 1 }} value={v[acc]} placeholder="https://script.google.com/macros/s/.../exec?k=..." onInput={(e) => setV({ ...v, [acc]: e.currentTarget.value })} />
+          <button class="btn sm" onClick={() => save(acc)}>حفظ</button>
+        </div>
+      ))}
     </div>
   );
 }

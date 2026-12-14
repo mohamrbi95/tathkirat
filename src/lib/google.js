@@ -29,7 +29,12 @@ export function getToken(acc) {
 export function minutesLeft(acc) {
   try { const t = JSON.parse(localStorage.getItem(LS(acc))); return t ? Math.max(0, Math.floor((t.exp - Date.now()) / 60000)) : 0; } catch { return 0; }
 }
-export const wasLinked = (acc) => !!localStorage.getItem(LS(acc));
+// ربط دائم عن طريق Google Apps Script داخل حساب قوقل (ما يحتاج تجديد)
+const LSS = (acc) => `tk.gscript.${acc}`;
+export const scriptUrl = (acc) => localStorage.getItem(LSS(acc)) || '';
+export function setScriptUrl(acc, url) { url = (url || '').trim(); if (url) localStorage.setItem(LSS(acc), url); else localStorage.removeItem(LSS(acc)); }
+export const ready = (acc) => !!scriptUrl(acc) || !!getToken(acc);
+export const wasLinked = (acc) => !!scriptUrl(acc) || !!localStorage.getItem(LS(acc));
 export const unlink = (acc) => localStorage.removeItem(LS(acc));
 
 // يطلب توكن. أول مرة يطلب الموافقة، بعدها ضغطة وحدة بدون إزعاج
@@ -57,6 +62,25 @@ export async function connect(acc, email, clientId) {
   });
 }
 
+async function viaScript(url, path, opts) {
+  let res;
+  try { res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ method: opts.method || 'GET', path, body: opts.body || null }) }); }
+  catch { throw new Error('ما قدرت أوصل لسكربت قوقل'); }
+  const j = await res.json().catch(() => null);
+  if (!j) throw new Error('رد غريب من سكربت قوقل');
+  if (j.status >= 400) throw new Error(j.data?.error?.message || j.data?.error || 'خطأ من سكربت قوقل');
+  return j.data;
+}
+// يختار الطريق: السكربت (دائم) أو التوكن (ساعة)
+async function call(acc, path, opts = {}) {
+  const url = scriptUrl(acc);
+  if (url) return viaScript(url, path, opts);
+  const token = getToken(acc);
+  if (!token) { const e = new Error('يحتاج تجديد'); e.expired = true; throw e; }
+  return api(token, path, opts);
+}
+export async function testScript(url) { return viaScript(url, '/calendars/primary/events?maxResults=1', {}); }
+
 async function api(token, path, opts = {}) {
   const res = await fetch('https://www.googleapis.com/calendar/v3' + path, { ...opts, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
   if (res.status === 401) { const e = new Error('انتهى الربط. اضغط تجديد'); e.expired = true; throw e; }
@@ -65,10 +89,8 @@ async function api(token, path, opts = {}) {
 }
 
 export async function listEvents(acc, fromIso, toIso) {
-  const token = getToken(acc);
-  if (!token) { const e = new Error('يحتاج تجديد'); e.expired = true; throw e; }
   const q = new URLSearchParams({ timeMin: `${fromIso}T00:00:00+03:00`, timeMax: `${toIso}T23:59:59+03:00`, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeZone: 'Asia/Riyadh' });
-  const j = await api(token, `/calendars/primary/events?${q}`);
+  const j = await call(acc, `/calendars/primary/events?${q}`);
   return (j.items || []).map((e) => ({
     id: e.id, acc, recurringEventId: e.recurringEventId || null, title: e.summary || '(بدون عنوان)', link: e.htmlLink, location: e.location || '',
     allDay: !!e.start.date,
@@ -85,17 +107,13 @@ function toRiyadh(dt) {
 }
 
 export async function deleteEvent(acc, id) {
-  const token = getToken(acc);
-  if (!token) { const e = new Error('يحتاج تجديد'); e.expired = true; throw e; }
-  return api(token, `/calendars/primary/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return call(acc, `/calendars/primary/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export async function addEvent(acc, { title, date, start, end, allDay, description, alarm }) {
-  const token = getToken(acc);
-  if (!token) { const e = new Error('يحتاج تجديد'); e.expired = true; throw e; }
   const body = allDay || !start
     ? { summary: title, description, start: { date }, end: { date: addDays(date, 1) } }
     : { summary: title, description, start: { dateTime: `${date}T${start}:00`, timeZone: 'Asia/Riyadh' }, end: { dateTime: `${date}T${end || start}:00`, timeZone: 'Asia/Riyadh' } };
   if (alarm) { body.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] }; body.transparency = 'transparent'; }
-  return api(token, '/calendars/primary/events', { method: 'POST', body: JSON.stringify(body) });
+  return call(acc, '/calendars/primary/events', { method: 'POST', body: JSON.stringify(body) });
 }
