@@ -36,6 +36,7 @@ export default function Today() {
     { k: 'now', time: now, now: true },
   ].sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : a.now ? -1 : 0));
   const inboxNew = S.items(M.F.inbox).filter((x) => x.status === 'new').length;
+  const missingN = M.missingDays(false).reduce((n, x) => n + x.habits.length + (x.weigh ? 1 : 0), 0);
 
   return (
     <div>
@@ -47,6 +48,13 @@ export default function Today() {
       <h1 class="hero">{greet()}{name ? ` يا ${name}` : ''}</h1>
 
       <RenewBanner />
+
+      {missingN > 0 && (
+        <a class="renew card" href="#/missing">
+          <div class="renew-txt"><Icon name="review" size={20} /><div><b>عندك <span class="num">{missingN}</span> ناقص من الأيام اللي فاتت</b><div class="tiny muted">عادات أو وزن ما سجلتها. تعبيها بدقيقة</div></div></div>
+          <span class="btn dark sm">عبّها</span>
+        </a>
+      )}
 
       <div class="grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
         <div class="stat"><div class="v num">{open.length}</div><div class="k">باقي اليوم</div></div>

@@ -395,3 +395,14 @@ html, body { max-width: 100%; }
 .renew-txt { display: flex; gap: 10px; align-items: center; }
 .renew-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .renew-btns .btn { gap: 6px; }
+
+/* الناقص */
+.miss-card { padding: 4px 16px; }
+.miss-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.miss-row:last-child { border-bottom: 0; }
+.miss-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.miss-ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.miss-ctl .chips { max-width: none; overflow: visible; }
+.miss-ctl .chip { height: 40px; min-width: 56px; justify-content: center; }
+.miss-done { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+a.renew { color: inherit; text-decoration: none; }

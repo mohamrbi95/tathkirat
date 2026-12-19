@@ -7,6 +7,7 @@ import { openQuickAdd } from './components/tasks.jsx';
 import { applyTheme } from './lib/theme.js';
 
 import Today from './pages/Today.jsx';
+import Missing from './pages/Missing.jsx';
 import Week from './pages/Week.jsx';
 import Tasks from './pages/Tasks.jsx';
 import Followups from './pages/Followups.jsx';
@@ -27,6 +28,7 @@ import Setup from './pages/Setup.jsx';
 
 export const ROUTES = {
   today: { title: 'اليوم', icon: 'today', C: Today },
+  missing: { title: 'الناقص', icon: 'review', C: Missing },
   week: { title: 'الأسبوع', icon: 'week', C: Week },
   tasks: { title: 'المهام', icon: 'tasks', C: Tasks },
   followups: { title: 'المتابعات', icon: 'followups', C: Followups },
@@ -47,7 +49,7 @@ export const ROUTES = {
   more: { title: 'المزيد', icon: 'more', C: More, hidden: true },
 };
 const SIDE_GROUPS = [
-  ['', ['today', 'week', 'tasks', 'followups']],
+  ['', ['today', 'missing', 'week', 'tasks', 'followups']],
   ['المشاريع والأهداف', ['projects', 'goals']],
   ['أنا', ['habits', 'weights', 'metrics', 'learning', 'notebook']],
   ['الأفكار', ['capture', 'inbox', 'notes', 'review']],
@@ -104,8 +106,9 @@ export default function App() {
   const R = ROUTES[route.name];
   const inboxNew = S.items(M.F.inbox).filter((x) => x.status === 'new').length;
   const overdueN = M.overdue().length;
+  const missingN = M.missingCount();
   const active = (k) => route.name === k || (k === 'projects' && route.name === 'project') || (k === 'more' && !DOCK.includes(route.name) && route.name !== 'project');
-  const counts = { inbox: inboxNew, today: overdueN };
+  const counts = { inbox: inboxNew, today: overdueN, missing: missingN };
 
   return (
     <div class="app">

@@ -81,8 +81,11 @@ export function overdue() {
 export function toggleTask(t, iso = t._date || t.date) {
   if (isRecurring(t)) {
     const c = new Set(t.completions || []);
-    c.has(iso) ? c.delete(iso) : c.add(iso);
+    const on = !c.has(iso);
+    on ? c.add(iso) : c.delete(iso);
     S.patch(F.tasks, t.id, { completions: [...c].sort().slice(-400) });
+    const h = linkedHabit(t);
+    if (h) on ? writeLog(h.id, iso, true) : logValue(h.id, iso) === true && S.remove(F.habitLog(monthKey(iso)), logId(h.id, iso));
   } else {
     const done = t.status !== 'done';
     S.patch(F.tasks, t.id, { status: done ? 'done' : 'open', completedAt: done ? new Date().toISOString() : null });
@@ -106,11 +109,29 @@ export function logValue(hid, iso) {
   const l = S.items(p).find((x) => x.id === logId(hid, iso));
   return l ? l.value : undefined;
 }
+const writeLog = (hid, iso, value, extra = {}) => S.upsert(F.habitLog(monthKey(iso)), { id: logId(hid, iso), habitId: hid, date: iso, value, ...extra });
 export function setLog(hid, iso, value) {
   const p = F.habitLog(monthKey(iso));
+  if (typeof value === 'string' && /^\d\d:\d\d:/.test(value)) value = value.slice(0, 5);
   if (value === undefined || value === null || value === '') S.remove(p, logId(hid, iso));
-  else S.upsert(p, { id: logId(hid, iso), habitId: hid, date: iso, value });
+  else writeLog(hid, iso, value);
+  // عادة نعم/لا لها مهمة متكررة بنفس الاسم (النادي): تنعلم معها
+  const t = linkedTask(hid, iso);
+  if (t) {
+    const c = new Set(t.completions || []);
+    if (value === true ? !c.has(iso) : c.has(iso)) { value === true ? c.add(iso) : c.delete(iso); S.patch(F.tasks, t.id, { completions: [...c].sort().slice(-400) }); }
+  }
 }
+// "ما أدري" أو ما يبي يسجل: يقفل السؤال بدون ما يحسب نجاح
+export const skipLog = (hid, iso) => writeLog(hid, iso, null, { skipped: true });
+export const hasLog = (hid, iso) => S.items(F.habitLog(monthKey(iso))).some((x) => x.id === logId(hid, iso));
+const nameKey = (s) => (s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+function linkedTask(hid, iso) {
+  const h = habits().find((x) => x.id === hid);
+  if (!h || h.kind !== 'bool') return null;
+  return tasks().find((t) => isRecurring(t) && nameKey(t.title) === nameKey(h.name) && occursOn(t, iso)) || null;
+}
+const linkedHabit = (t) => habits().find((h) => h.kind === 'bool' && nameKey(h.name) === nameKey(t.title)) || null;
 export const isScheduled = (h, iso) => (h.days || [0, 1, 2, 3, 4, 5, 6]).includes(dow(iso));
 
 // وقت النوم بعد منتصف الليل يعتبر متأخر (01:00 = 25:00)
@@ -192,7 +213,11 @@ export function addWeight(iso, value, note = '') {
   const id = 'w-' + iso;
   const old = S.items(F.weights).find((x) => x.id === id);
   S.upsert(F.weights, { ...(old || {}), id, kind: 'log', date: iso, value: value === '' || value == null ? null : +value, note });
+  const t = weighTask(iso);
+  if (t && !(t.completions || []).includes(iso)) S.patch(F.tasks, t.id, { completions: [...(t.completions || []), iso].sort().slice(-400) });
 }
+const weighTask = (iso) => tasks().find((t) => isRecurring(t) && (t.id === 't-weigh' || /وزن/.test(t.title)) && occursOn(t, iso));
+export const weighDay = (iso) => !!weighTask(iso);
 export function setWeightGoal(iso, value, note = '') {
   S.upsert(F.weights, { id: 'wg-' + iso, kind: 'goal', date: iso, value: +value, note });
 }
@@ -221,3 +246,25 @@ export function weekStats(iso = today()) {
   const hr = habits().map((h) => rate(h, days[0], days[6])).filter((x) => x !== null);
   return { done, total, habitRate: hr.length ? hr.reduce((a, b) => a + b, 0) / hr.length : null, overdue: overdue().length };
 }
+
+// ===== الناقص: اللي ما انسجل من الأيام اللي فاتت =====
+// يبدأ من أول يوم فيه تسجيل عادة (قبله ما كان يستخدم المنصة)
+export const MISSING_DAYS = 7;
+export function missingDays(includeToday = true) {
+  const t0 = today();
+  const first = habitLogs().map((l) => l.date).sort()[0];
+  if (!first) return [];
+  const out = [];
+  for (let i = includeToday ? 0 : 1; i < MISSING_DAYS; i++) {
+    const d = addDays(t0, -i);
+    if (d < first) break;
+    const hs = habits().filter((h) => isScheduled(h, d) && (h.createdAt || '').slice(0, 10) <= d && !hasLog(h.id, d));
+    const weigh = S.has(F.weights) && weighDay(d) && !S.items(F.weights).some((x) => x.id === 'w-' + d);
+    if (hs.length || weigh) out.push({ date: d, habits: hs, weigh });
+  }
+  return out;
+}
+// العدد اللي يطلع في القائمة: الأيام اللي فاتت (مو اليوم) + المهام المتأخرة
+// النادي والوزن ينسألون كعادة ووزن، فما يتكررون كمهام
+export const missingTasks = () => overdue().filter((t) => !linkedHabit(t) && !(isRecurring(t) && weighTask(t._date)?.id === t.id));
+export const missingCount = () => missingDays(false).reduce((n, d) => n + d.habits.length + (d.weigh ? 1 : 0), 0) + missingTasks().length;

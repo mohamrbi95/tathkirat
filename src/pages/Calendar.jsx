@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'preact/hooks';
 import * as M from '../lib/model.js';
 import * as G from '../lib/google.js';
+import * as S from '../lib/store.js';
 import { today, DAY_NAMES, dow, gregLabel, hm12, addDays, nowHM, hmToMin, minToHm } from '../lib/dates.js';
 import { openSheet, closeSheet, SheetHead, Field, Seg, Switch, toast } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
@@ -94,7 +95,7 @@ export function useCalEvents(days) {
     const out = [], st = {};
     for (const acc of ['work', 'personal']) {
       if (!G.ready(acc)) { st[acc] = G.wasLinked(acc) ? 'expired' : 'off'; continue; }
-      try { out.push(...(await G.listEvents(acc, days[0], days[6]))); st[acc] = 'on'; }
+      try { out.push(...(await G.listEvents(acc, days[0], days[6])).filter((e) => !isMissingReminder(e))); st[acc] = 'on'; }
       catch (x) { st[acc] = x.expired ? 'expired' : 'error'; }
     }
     setEvents(out); setState(st);
@@ -175,8 +176,39 @@ export async function syncAlarms(force = false) {
         try { await G.deleteEvent('work', id); changed = true; } catch { /* يتجاهل */ }
       }
     }
+    if (await ensureMissingReminder(ev)) changed = true;
     if (changed) window.dispatchEvent(new Event('tk-cal'));
   } finally { syncing = false; }
+}
+
+// ===== تذكير الناقص: موعد يومي متكرر يطلع إشعار في الجوال ويفتح صفحة الناقص =====
+const MISSING_TITLE = '⏰ عبّ الناقص في تذكيراتي';
+const MISSING_LINK = 'https://mohamrbi95.github.io/tathkirat/#/missing';
+const isMissingReminder = (e) => norm(e.title) === norm(MISSING_TITLE);
+export const missingReminder = () => ({ on: true, time: '22:30', ...(M.settings().missingReminder || {}) });
+
+async function ensureMissingReminder(ev) {
+  if (!S.has(M.F.settings) || !M.settings().id) return false;
+  const r = missingReminder();
+  const cur = M.settings().missingEvent || null;
+  const save = (v) => S.patch(M.F.settings, 'main', { missingEvent: v });
+  const drop = async (c) => { if (c && G.ready(c.acc)) { try { await G.deleteEvent(c.acc, c.id); } catch { /* انحذف من قبل */ } } };
+  if (!r.on) { if (cur) { await drop(cur); save(null); return true; } return false; }
+  const acc = G.ready('personal') ? 'personal' : G.ready('work') ? 'work' : null;
+  if (!acc || !ev[acc]) return false;
+  const found = ev[acc].find(isMissingReminder);
+  if (cur && cur.acc === acc && cur.time === r.time && found) return false;
+  // موجود بنفس الوقت (من جهاز ثاني): نعتمده بدل ما نكرره
+  if (found && found.start === r.time) { save({ acc, id: found.recurringEventId || found.id, time: r.time }); return false; }
+  await drop(cur);
+  if (found) await drop({ acc, id: found.recurringEventId || found.id });
+  const d = today();
+  const e = await G.addEvent(acc, {
+    title: MISSING_TITLE, date: d, start: r.time, end: minToHm(hmToMin(r.time) + 10), alarm: true,
+    description: 'سجّل اللي ما سجلته اليوم في تذكيراتي:\n' + MISSING_LINK, recurrence: ['RRULE:FREQ=DAILY'],
+  });
+  save({ acc, id: e.id, time: r.time });
+  return true;
 }
 
 // بطاقة واضحة في صفحة اليوم: تطلع لما حساب قوقل يحتاج تجديد

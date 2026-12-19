@@ -22,7 +22,7 @@ export function valueLabel(h, v) {
 }
 
 // أداة التسجيل حسب نوع القياس
-export function HabitControl({ h, date = today() }) {
+export function HabitControl({ h, date = today(), noNow }) {
   const v = M.logValue(h.id, date);
   const [draft, setDraft] = useState(v ?? '');
   const ok = M.isSuccess(h, v);
@@ -49,7 +49,7 @@ export function HabitControl({ h, date = today() }) {
         type={h.kind === 'time' ? 'time' : 'number'} inputMode="decimal" step="any" value={draft}
         onInput={(e) => setDraft(e.currentTarget.value)} onBlur={() => draft !== (v ?? '') && commit(draft)}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-      {h.kind === 'time' && v === undefined && (
+      {h.kind === 'time' && v === undefined && !noNow && (
         <button class="btn sm ghost" style={{ padding: '0 6px' }} onClick={() => { const n = nowHM(); setDraft(n); commit(n); }}>الحين</button>
       )}
     </div>

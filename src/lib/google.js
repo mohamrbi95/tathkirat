@@ -110,10 +110,11 @@ export async function deleteEvent(acc, id) {
   return call(acc, `/calendars/primary/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export async function addEvent(acc, { title, date, start, end, allDay, description, alarm }) {
+export async function addEvent(acc, { title, date, start, end, allDay, description, alarm, recurrence }) {
   const body = allDay || !start
     ? { summary: title, description, start: { date }, end: { date: addDays(date, 1) } }
     : { summary: title, description, start: { dateTime: `${date}T${start}:00`, timeZone: 'Asia/Riyadh' }, end: { dateTime: `${date}T${end || start}:00`, timeZone: 'Asia/Riyadh' } };
+  if (recurrence) body.recurrence = recurrence;
   if (alarm) { body.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] }; body.transparency = 'transparent'; }
   return call(acc, '/calendars/primary/events', { method: 'POST', body: JSON.stringify(body) });
 }

@@ -8,6 +8,7 @@ import { useStore, Section, Field, Seg, toast, openSheet, closeSheet, SheetHead 
 import { ProjectEditor, newProject } from './Projects.jsx';
 import { GitHubForm } from './Setup.jsx';
 import Icon from '../components/Icon.jsx';
+import { missingReminder, syncAlarms } from './Calendar.jsx';
 
 function Row({ label, children }) {
   return <div class="row" style={{ justifyContent: 'space-between', minHeight: 52, borderBottom: '1px solid var(--line)', flexWrap: 'wrap', gap: 8 }}><span class="small">{label}</span>{children}</div>;
@@ -52,6 +53,14 @@ export default function Settings() {
           {weight && <Row label="الوزن المستهدف (كجم)"><input class="input num" type="number" step="0.1" style={{ maxWidth: 100 }} value={weight.target ?? ''} onChange={(e) => S.patch(M.F.metrics, 'm-weight', { target: e.currentTarget.value === '' ? null : +e.currentTarget.value })} /></Row>}
           <Row label="تنبيه المتابعة بعد (أيام)"><input class="input num" type="number" style={{ maxWidth: 100 }} value={s.followupDays ?? 3} onChange={(e) => setS('followupDays', +e.currentTarget.value)} /></Row>
           <Row label="وقت مهام الشغل الافتراضي"><input class="input num" type="time" style={{ maxWidth: 140 }} value={s.workDefaultTime || '10:00'} onChange={(e) => setS('workDefaultTime', e.currentTarget.value)} /></Row>
+        </div>
+      </Section>
+
+      <Section title="تذكير الناقص">
+        <div class="card">
+          <Row label="تذكير كل ليلة في تقويمك (يطلع إشعار في الجوال)"><Seg value={missingReminder().on ? 'on' : 'off'} onChange={(v) => { setS('missingReminder', { ...missingReminder(), on: v === 'on' }); syncAlarms(true); }} options={[['on', 'شغال'], ['off', 'طافي']]} /></Row>
+          {missingReminder().on && <Row label="الساعة"><input class="input num" type="time" style={{ maxWidth: 140 }} value={missingReminder().time} onChange={(e) => { setS('missingReminder', { ...missingReminder(), time: e.currentTarget.value }); syncAlarms(true); }} /></Row>}
+          <div class="tiny muted" style={{ paddingTop: 10 }}>ينزل موعد يومي في تقويمك الشخصي. تضغط عليه يفتح لك صفحة الناقص</div>
         </div>
       </Section>
 

@@ -4,6 +4,7 @@ import { useStore } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 
 const ITEMS = [
+  ['missing', 'الناقص', 'review', 'عبّ اللي فاتك بسرعة'],
   ['tasks', 'المهام', 'tasks', 'كل المهام بفلاتر'],
   ['followups', 'المتابعات', 'followups', 'اللي تنتظره من غيرك'],
   ['goals', 'الأهداف', 'goals', 'هدف أكبر ليومك'],
@@ -23,6 +24,7 @@ export default function More() {
   const badges = {
     inbox: S.items(M.F.inbox).filter((x) => x.status === 'new').length,
     followups: M.staleFollowups().length,
+    missing: M.missingCount(),
   };
   return (
     <div>
