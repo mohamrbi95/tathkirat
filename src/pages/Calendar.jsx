@@ -185,7 +185,7 @@ export async function syncAlarms(force = false) {
 const MISSING_TITLE = '⏰ عبّ الناقص في تذكيراتي';
 const MISSING_LINK = 'https://mohamrbi95.github.io/tathkirat/#/missing';
 const isMissingReminder = (e) => norm(e.title) === norm(MISSING_TITLE);
-export const missingReminder = () => ({ on: true, time: '22:30', ...(M.settings().missingReminder || {}) });
+export const missingReminder = () => ({ on: true, time: '21:30', ...(M.settings().missingReminder || {}) });
 
 async function ensureMissingReminder(ev) {
   if (!S.has(M.F.settings) || !M.settings().id) return false;

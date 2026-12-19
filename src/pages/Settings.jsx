@@ -9,6 +9,7 @@ import { ProjectEditor, newProject } from './Projects.jsx';
 import { GitHubForm } from './Setup.jsx';
 import Icon from '../components/Icon.jsx';
 import { missingReminder, syncAlarms } from './Calendar.jsx';
+import * as N from '../lib/notify.js';
 
 function Row({ label, children }) {
   return <div class="row" style={{ justifyContent: 'space-between', minHeight: 52, borderBottom: '1px solid var(--line)', flexWrap: 'wrap', gap: 8 }}><span class="small">{label}</span>{children}</div>;
@@ -63,6 +64,8 @@ export default function Settings() {
           <div class="tiny muted" style={{ paddingTop: 10 }}>ينزل موعد يومي في تقويمك الشخصي. تضغط عليه يفتح لك صفحة الناقص</div>
         </div>
       </Section>
+
+      <NotifySection />
 
       <Section title="المشاريع" action={<button class="btn sm" onClick={() => openSheet(<ProjectEditor p={newProject()} isNew />)}><Icon name="plus" size={16} />مشروع</button>}>
         <div class="card">
@@ -131,5 +134,21 @@ function ScriptLinks() {
         </div>
       ))}
     </div>
+  );
+}
+
+function NotifySection() {
+  const [, re] = useState(0);
+  const on = N.isOn();
+  const go = async () => { try { await N.enable(); toast('الإشعارات شغالة ✓'); } catch (x) { toast(x.message); } re((v) => v + 1); };
+  return (
+    <Section title="إشعارات المنصة">
+      <div class="card">
+        <Row label="إشعار على الجهاز هذا وقت كل مهمة لها وقت، ووقت تذكير الناقص">
+          {on ? <button class="btn sm" onClick={() => { N.disable(); re((v) => v + 1); }}>طفّها</button> : <button class="btn dark sm" onClick={go}>شغّلها</button>}
+        </Row>
+        <div class="tiny muted" style={{ paddingTop: 10 }}>{!N.supported() ? 'المتصفح هذا ما يدعم الإشعارات.' : on ? 'شغالة على الجهاز هذا. تطلع ما دام الموقع مفتوح أو مثبت كتطبيق. فعّلها في كل جهاز لحاله.' : 'تشتغل على كل جهاز لحاله. في الآيفون لازم تثبت الموقع على الشاشة الرئيسية أول.'}</div>
+      </div>
+    </Section>
   );
 }

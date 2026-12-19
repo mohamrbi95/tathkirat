@@ -84,8 +84,12 @@ export function toggleTask(t, iso = t._date || t.date) {
     const on = !c.has(iso);
     on ? c.add(iso) : c.delete(iso);
     S.patch(F.tasks, t.id, { completions: [...c].sort().slice(-400) });
-    const h = linkedHabit(t);
-    if (h) on ? writeLog(h.id, iso, true) : logValue(h.id, iso) === true && S.remove(F.habitLog(monthKey(iso)), logId(h.id, iso));
+    const L = taskHabit(t);
+    if (L) {
+      const d = addDays(iso, L.shift);
+      if (on) writeLog(L.h.id, d, L.value);
+      else if (logValue(L.h.id, d) === L.value) S.remove(F.habitLog(monthKey(d)), logId(L.h.id, d));
+    }
   } else {
     const done = t.status !== 'done';
     S.patch(F.tasks, t.id, { status: done ? 'done' : 'open', completedAt: done ? new Date().toISOString() : null });
@@ -116,22 +120,44 @@ export function setLog(hid, iso, value) {
   if (value === undefined || value === null || value === '') S.remove(p, logId(hid, iso));
   else writeLog(hid, iso, value);
   // عادة نعم/لا لها مهمة متكررة بنفس الاسم (النادي): تنعلم معها
-  const t = linkedTask(hid, iso);
-  if (t) {
+  const L = linkedTask(hid, iso);
+  if (L) {
+    const { t, day } = L;
+    const good = L.ok(value);
     const c = new Set(t.completions || []);
-    if (value === true ? !c.has(iso) : c.has(iso)) { value === true ? c.add(iso) : c.delete(iso); S.patch(F.tasks, t.id, { completions: [...c].sort().slice(-400) }); }
+    if (good ? !c.has(day) : c.has(day)) { good ? c.add(day) : c.delete(day); S.patch(F.tasks, t.id, { completions: [...c].sort().slice(-400) }); }
   }
 }
 // "ما أدري" أو ما يبي يسجل: يقفل السؤال بدون ما يحسب نجاح
 export const skipLog = (hid, iso) => writeLog(hid, iso, null, { skipped: true });
 export const hasLog = (hid, iso) => S.items(F.habitLog(monthKey(iso))).some((x) => x.id === logId(hid, iso));
 const nameKey = (s) => (s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
-function linkedTask(hid, iso) {
-  const h = habits().find((x) => x.id === hid);
-  if (!h || h.kind !== 'bool') return null;
-  return tasks().find((t) => isRecurring(t) && nameKey(t.title) === nameKey(h.name) && occursOn(t, iso)) || null;
+// مهمة متكررة مربوطة بعادة: صحها يسجل العادة.
+// إما بالاسم (النادي = عادة النادي) أو بحقل habit: { id, value, shift } (نوم بدري = وقت النوم 22:00 لليوم اللي بعده)
+function taskHabit(t) {
+  if (!isRecurring(t)) return null;
+  if (t.habit && t.habit.id) {
+    const h = habits().find((x) => x.id === t.habit.id);
+    return h ? { h, value: t.habit.value ?? true, shift: t.habit.shift || 0 } : null;
+  }
+  const h = habits().find((x) => x.kind === 'bool' && nameKey(x.name) === nameKey(t.title));
+  return h ? { h, value: true, shift: 0 } : null;
 }
-const linkedHabit = (t) => habits().find((h) => h.kind === 'bool' && nameKey(h.name) === nameKey(t.title)) || null;
+function linkedTask(hid, iso) {
+  for (const t of tasks()) {
+    const L = taskHabit(t);
+    if (!L || L.h.id !== hid) continue;
+    const day = addDays(iso, -L.shift);
+    if (!occursOn(t, day)) continue;
+    const ok = L.h.kind === 'time' ? (v) => typeof v === 'string' && sleepMin(v) <= sleepMin(L.value) : (v) => v === true;
+    return { t, day, ok };
+  }
+  return null;
+}
+// العادات اللي لها مهمة تنصح في خطة اليوم: ما تنسأل لحالها
+export const taskLinkedHabitIds = () => new Set(tasks().map(taskHabit).filter(Boolean).map((L) => L.h.id));
+// العادة تنسأل في الناقص؟ (المربوطة بمهمة لا، واللي ask: false لا)
+export const askable = (h) => h.ask !== false && !taskLinkedHabitIds().has(h.id);
 export const isScheduled = (h, iso) => (h.days || [0, 1, 2, 3, 4, 5, 6]).includes(dow(iso));
 
 // وقت النوم بعد منتصف الليل يعتبر متأخر (01:00 = 25:00)
@@ -249,7 +275,7 @@ export function weekStats(iso = today()) {
 
 // ===== الناقص: اللي ما انسجل من الأيام اللي فاتت =====
 // يبدأ من أول يوم فيه تسجيل عادة (قبله ما كان يستخدم المنصة)
-export const MISSING_DAYS = 7;
+export const MISSING_DAYS = 3;
 export function missingDays(includeToday = true) {
   const t0 = today();
   const first = habitLogs().map((l) => l.date).sort()[0];
@@ -258,13 +284,13 @@ export function missingDays(includeToday = true) {
   for (let i = includeToday ? 0 : 1; i < MISSING_DAYS; i++) {
     const d = addDays(t0, -i);
     if (d < first) break;
-    const hs = habits().filter((h) => isScheduled(h, d) && (h.createdAt || '').slice(0, 10) <= d && !hasLog(h.id, d));
+    const hs = habits().filter((h) => askable(h) && isScheduled(h, d) && (h.createdAt || '').slice(0, 10) <= d && !hasLog(h.id, d));
     const weigh = S.has(F.weights) && weighDay(d) && !S.items(F.weights).some((x) => x.id === 'w-' + d);
     if (hs.length || weigh) out.push({ date: d, habits: hs, weigh });
   }
   return out;
 }
 // العدد اللي يطلع في القائمة: الأيام اللي فاتت (مو اليوم) + المهام المتأخرة
-// النادي والوزن ينسألون كعادة ووزن، فما يتكررون كمهام
-export const missingTasks = () => overdue().filter((t) => !linkedHabit(t) && !(isRecurring(t) && weighTask(t._date)?.id === t.id));
+// الوزن ينسأل كوزن فما يتكرر كمهمة. النادي ينسأل كمهمة (صحها يسجل العادة)
+export const missingTasks = () => overdue().filter((t) => !(isRecurring(t) && weighTask(t._date)?.id === t.id));
 export const missingCount = () => missingDays(false).reduce((n, d) => n + d.habits.length + (d.weigh ? 1 : 0), 0) + missingTasks().length;

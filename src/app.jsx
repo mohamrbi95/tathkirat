@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import * as N from './lib/notify.js';
+import { missingReminder } from './pages/Calendar.jsx';
 import * as S from './lib/store.js';
 import * as M from './lib/model.js';
 import Icon from './components/Icon.jsx';
@@ -92,6 +94,7 @@ export default function App() {
   }, []);
   useEffect(() => { if (ready) S.ensure([...M.CORE, ...M.recentHabitLogPaths(6), ...M.metricLogPaths()]); }, [ready]);
   useEffect(() => { applyTheme(); });
+  useEffect(() => { if (ready) N.start(() => (missingReminder().on ? missingReminder().time : null)); }, [ready]);
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.closest('input,textarea,select,[contenteditable]')) return;

@@ -20,7 +20,8 @@ export default function Today() {
   const open = list.filter((t) => !t._done);
   const done = list.filter((t) => t._done);
   const late = M.overdue();
-  const habits = M.habits().filter((h) => M.isScheduled(h, d));
+  const linked = M.taskLinkedHabitIds();
+  const habits = M.habits().filter((h) => M.isScheduled(h, d) && !linked.has(h.id));
   const habitsDone = habits.filter((h) => M.successOn(h, d)).length;
   const stale = M.staleFollowups();
   const now = nowHM();

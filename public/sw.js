@@ -1,5 +1,5 @@
 // يشغل الموقع بدون نت: يحفظ ملفات الموقع ويفتح آخر نسخة
-const CACHE = 'tk-v1';
+const CACHE = 'tk-v2';
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg']))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
@@ -18,4 +18,14 @@ self.addEventListener('fetch', (e) => {
       return hit || net;
     }));
   }
+});
+// الضغط على الإشعار يفتح الصفحة
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = './' + ((e.notification.data && e.notification.data.url) || '#/today');
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs[0];
+    if (c) { c.navigate(url).catch(() => {}); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

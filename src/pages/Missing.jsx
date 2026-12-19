@@ -1,4 +1,4 @@
-// الناقص: كل اللي ما انسجل من آخر أسبوع في مكان واحد، تعبيه بسرعة
+// الناقص: كل اللي ما انسجل من آخر 3 أيام في مكان واحد، تعبيه بسرعة
 import { useState } from 'preact/hooks';
 import * as M from '../lib/model.js';
 import { today, DAY_NAMES, dow, gregLabel, relLabel } from '../lib/dates.js';
@@ -59,7 +59,7 @@ export default function Missing() {
   return (
     <div>
       <h1>الناقص</h1>
-      <p class="muted small" style={{ marginTop: -6 }}>اللي ما سجلته آخر أسبوع. كل ما عبيت شي يختفي من هنا.</p>
+      <p class="muted small" style={{ marginTop: -6 }}>اللي ما سجلته آخر 3 أيام. الأقدم يروح لحاله. كل ما عبيت شي يختفي من هنا.</p>
 
       {total === 0 && (
         <div class="card miss-done"><Icon name="check" size={22} /><div><b>ما فيه شي ناقص</b><div class="tiny muted">كل أيامك مسجلة. عافية عليك 👏</div></div></div>
