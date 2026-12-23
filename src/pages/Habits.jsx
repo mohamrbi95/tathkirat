@@ -32,8 +32,8 @@ export function HabitEditor({ h: init, isNew }) {
           <Field label="المطلوب" full><Seg value={h.direction} onChange={(v) => set('direction', v)} options={[['up', 'يطلع (على الأقل)'], ['down', 'ينزل (أقل من)']]} /></Field>
         </>}
         {h.kind === 'time' && <>
-          <Field label="المطلوب" full><Seg value={h.mode || 'early'} onChange={(v) => set('mode', v)} options={[['early', 'بدري (قبل وقت)'], ['steady', 'ثابت (حول وقت)']]} /></Field>
-          <Field label={h.mode === 'steady' ? 'الوقت' : 'الحد'}><input class="input num" type="time" value={h.target} onInput={(e) => set('target', e.currentTarget.value)} /></Field>
+          <Field label="المطلوب" full><Seg value={h.mode || 'early'} onChange={(v) => set('mode', v)} options={[['early', 'بدري (قبل وقت)'], ['steady', 'ثابت (حول وقت)'], ['fajr', 'مع الفجر']]} /></Field>
+          {h.mode !== 'fajr' && <Field label={h.mode === 'steady' ? 'الوقت' : 'الحد'}><input class="input num" type="time" value={h.target} onInput={(e) => set('target', e.currentTarget.value)} /></Field>}
           {h.mode === 'steady' && <Field label="سماحية (دقيقة)"><input class="input num" type="number" value={h.tolerance ?? 30} onInput={(e) => set('tolerance', +e.currentTarget.value)} /></Field>}
         </>}
         {h.kind === 'choice' && <>
@@ -82,7 +82,7 @@ function MonthHeat({ h, ym }) {
         {days.map((d) => {
           const sch = M.isScheduled(h, d);
           const v = M.logValue(h.id, d);
-          const ok = M.isSuccess(h, v);
+          const ok = M.isSuccess(h, v, d);
           const cls = !sch ? 'off' : ok ? 'l2' : v !== undefined ? 'l1' : d < t0 && d >= (h.createdAt || '').slice(0, 10) ? 'miss' : '';
           return <span class={cls + ' num' + (d === t0 ? ' today' : '')} title={valueLabel(h, v)} onClick={() => d <= t0 && openSheet(<LogDay h={h} date={d} />)} style={{ cursor: d <= t0 ? 'pointer' : 'default' }}>{parse(d).getUTCDate()}</span>;
         })}

@@ -131,7 +131,8 @@ export function CalBar({ state }) {
 // ===== منبهات المهام في التقويم =====
 // كل مهمة لها منبه ووقت خلال أسبوعين لازم يكون لها موعد بتنبيه في تقويم حسابها (الشغل أو الشخصي).
 // ومنبهات المهام الشخصية اللي انحطت في تقويم الشغل (Claude يكتب في تقويم الشغل) تنتقل للشخصي.
-let syncing = false;
+let syncing = false, again = false;
+window.addEventListener('tk-alarms', () => { if (syncing) again = true; else syncAlarms(true); });
 export async function syncAlarms(force = false) {
   const last = +localStorage.getItem('tk.alarmSync') || 0;
   if (syncing || (!force && Date.now() - last < 5 * 60000)) return;
@@ -146,7 +147,7 @@ export async function syncAlarms(force = false) {
       for (const t of M.tasksOn(d)) {
         if (!t.alarm || !t.time || t._done || t._missed) continue;
         if (d === from && t.time < now) continue;
-        want.push({ acc: t.area === 'work' ? 'work' : 'personal', date: d, time: t.time, title: t.title });
+        want.push({ acc: t.area === 'work' ? 'work' : 'personal', date: d, time: t.time, title: t.title, exact: !!t.moves?.length });
       }
     }
     const ev = {};
@@ -154,13 +155,25 @@ export async function syncAlarms(force = false) {
       if (!G.ready(acc)) continue;
       try { ev[acc] = await G.listEvents(acc, from, to); } catch { /* يتجاهل */ }
     }
-    const has = (acc, w) => (ev[acc] || []).some((e) => e.date === w.date && norm(e.title) === norm(w.title));
+    // مهمة تأجلت أو تغير اسمها: نشيل منبهها القديم اللي حطته المنصة (⏰) عشان ما يرن في وقته الأول
     let changed = false;
+    const olds = M.tasks().filter((t) => t.moves?.length || t.oldTitles?.length);
+    for (const acc of Object.keys(ev)) {
+      for (const e of [...ev[acc]]) {
+        if (!/^\s*⏰/.test(e.title) || !e.start || (e.date === from && e.start < now)) continue;
+        const n = norm(e.title);
+        if (want.some((w) => norm(w.title) === n && w.date === e.date && w.time === e.start)) continue;
+        const stale = olds.some((t) => (t.oldTitles || []).some((x) => norm(x) === n) || (norm(t.title) === n && (t.moves || []).some((m) => m.date === e.date && m.time === e.start)));
+        if (!stale) continue;
+        try { await G.deleteEvent(acc, e.id); ev[acc] = ev[acc].filter((x) => x !== e); changed = true; } catch { /* يتجاهل */ }
+      }
+    }
+    const has = (acc, w) => (ev[acc] || []).some((e) => e.date === w.date && norm(e.title) === norm(w.title) && (!w.exact || e.start === w.time));
     for (const w of want) {
       if (!ev[w.acc] || has(w.acc, w)) continue;
       try {
         await G.addEvent(w.acc, { title: '⏰ ' + w.title, date: w.date, start: w.time, end: minToHm(hmToMin(w.time) + 15), alarm: true });
-        ev[w.acc].push({ date: w.date, title: w.title });
+        ev[w.acc].push({ date: w.date, title: w.title, start: w.time });
         changed = true;
       } catch { /* يتجاهل */ }
     }
@@ -178,7 +191,7 @@ export async function syncAlarms(force = false) {
     }
     if (await ensureMissingReminder(ev)) changed = true;
     if (changed) window.dispatchEvent(new Event('tk-cal'));
-  } finally { syncing = false; }
+  } finally { syncing = false; if (again) { again = false; syncAlarms(true); } }
 }
 
 // ===== تذكير الناقص: موعد يومي متكرر يطلع إشعار في الجوال ويفتح صفحة الناقص =====

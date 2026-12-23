@@ -1,6 +1,7 @@
 // منطق البيانات: المهام المتكررة والتصنيف والعادات والمراحل
 import * as S from './store.js';
 import { today, addDays, dow, parse, diffDays, hmToMin, monthKey, addMonths, weekDays } from './dates.js';
+import { prayerTimes } from './prayer.js';
 
 export const F = {
   tasks: 'tasks.json', projects: 'projects.json', followups: 'followups.json', habits: 'habits.json',
@@ -46,26 +47,29 @@ export function occursOn(t, iso) {
     default: return false;
   }
 }
+// وقت المهمة في يوم: وقت مؤجل لذاك اليوم، أو وقت صلاة (prayer: 'fajr')، أو وقتها العادي
+export const timeOn = (t, iso) => (t.times && t.times[iso]) || (t.prayer && prayerTimes(iso)[t.prayer]) || t.time;
 // حالة المهمة في يوم: 'done' صح، 'missed' خطأ (ما سواها وراح وقتها)، null مفتوحة
 export function taskState(t, iso) {
   if (!isRecurring(t)) return t.status === 'done' || t.status === 'missed' ? t.status : null;
   if ((t.completions || []).includes(iso) || (t.skips || []).includes(iso)) return 'done';
   if ((t.missed || []).includes(iso)) return 'missed';
+  if ((t.moved || []).includes(iso)) return 'moved'; // تأجلت ليوم ثاني
   // المربوطة بعادة: إذا العادة مسجلة لحالها (من المحادثة مثلا) تنحسب هنا
   const L = taskHabit(t);
   const l = L && occursOn(t, iso) ? logEntry(L.h.id, addDays(iso, L.shift)) : null;
   if (!l) return null;
   if (l.value === null || l.value === undefined) return l.missed ? 'missed' : null;
-  return isSuccess(L.h, l.value) ? 'done' : 'missed';
+  return isSuccess(L.h, l.value, l.date) ? 'done' : 'missed';
 }
 export const isDoneOn = (t, iso) => taskState(t, iso) === 'done';
 // نسخة المهمة ليوم معين مع حالتها
-export const onDay = (t, iso) => { const st = taskState(t, iso); return { ...t, _date: iso, _done: st === 'done', _missed: st === 'missed' }; };
+export const onDay = (t, iso) => { const st = taskState(t, iso); return { ...t, time: timeOn(t, iso), _date: iso, _done: st === 'done', _missed: st === 'missed' }; };
 
 // مهام يوم معين (المتكررة تظهر كنسخة)
 export function tasksOn(iso, { includeDone = true } = {}) {
   return tasks()
-    .filter((t) => t.status !== 'postponed' && occursOn(t, iso))
+    .filter((t) => t.status !== 'postponed' && occursOn(t, iso) && !(t.moved || []).includes(iso))
     .map((t) => onDay(t, iso))
     .filter((t) => includeDone || !(t._done || t._missed))
     .sort(byTime);
@@ -85,7 +89,7 @@ export function overdue() {
       for (let i = 1; i <= 31; i++) {
         const d = addDays(t0, -i);
         if (d < t.date) break;
-        if (occursOn(t, d)) { if (!taskState(t, d) && i <= 7) out.push({ ...t, _date: d, _done: false }); break; }
+        if (occursOn(t, d)) { if (!taskState(t, d) && i <= 7) out.push(onDay(t, d)); break; }
       }
     }
   }
@@ -94,28 +98,64 @@ export function overdue() {
 
 // يحط الحالة: 'done' أو 'missed' أو null (يرجعها مفتوحة). والعادة المربوطة تتسجل معها
 export function setTaskState(t, iso, state) {
-  if (isRecurring(t)) {
-    markDay(t, iso, state);
-    const L = taskHabit(t);
-    if (!L) return;
+  if (isRecurring(t)) markDay(t, iso, state);
+  else {
+    const now = new Date().toISOString();
+    S.patch(F.tasks, t.id, { status: state || 'open', completedAt: state === 'done' ? now : null, missedAt: state === 'missed' ? now : null });
+  }
+  const L = taskHabit(t);
+  if (L && iso) {
     const d = addDays(iso, L.shift);
     const cur = logEntry(L.h.id, d);
     const v = cur ? cur.value : undefined;
-    if (state === 'done') { if (!isSuccess(L.h, v)) writeLog(L.h.id, d, L.value); }
+    if (state === 'done') { if (!isSuccess(L.h, v, d)) writeLog(L.h.id, d, goodValue(L, d)); }
     else if (state === 'missed') {
       if (L.h.kind === 'bool') writeLog(L.h.id, d, false);
-      else if (v === undefined || v === null || isSuccess(L.h, v)) writeLog(L.h.id, d, null, { missed: true });
+      else if (v === undefined || v === null || isSuccess(L.h, v, d)) writeLog(L.h.id, d, null, { missed: true });
     } else if (cur) S.remove(F.habitLog(monthKey(d)), cur.id);
-  } else {
-    const now = new Date().toISOString();
-    S.patch(F.tasks, t.id, { status: state || 'open', completedAt: state === 'done' ? now : null, missedAt: state === 'missed' ? now : null });
   }
 }
 const freshTask = (t) => tasks().find((x) => x.id === t.id) || t;
 function markDay(t, iso, state) {
   const cur = freshTask(t);
   const put = (list, on) => { const c = new Set(list || []); on ? c.add(iso) : c.delete(iso); return [...c].sort().slice(-400); };
-  S.patch(F.tasks, t.id, { completions: put(cur.completions, state === 'done'), missed: put(cur.missed, state === 'missed') });
+  S.patch(F.tasks, t.id, { completions: put(cur.completions, state === 'done'), missed: put(cur.missed, state === 'missed'), ...(cur.moved?.includes(iso) ? { moved: put(cur.moved, false) } : {}) });
+}
+// الأوقات القديمة للمهمة المنقولة: مزامنة التقويم تشيل منبهاتها
+export const addMoves = (t, ...m) => [...(t.moves || []), ...m.filter((x) => x.date && x.time)].slice(-12);
+// يأجل المهمة لتاريخ ووقت. المتكررة يتأجل يومها هذا بس. يرجع { undo, exists }
+export function postpone(t, date, time) {
+  const cur = freshTask(t);
+  const iso = t._date || cur.date;
+  const to = { date, time };
+  if (!isRecurring(cur)) {
+    const { status, completedAt = null, missedAt = null } = cur;
+    const from = { date: cur.date, time: cur.time };
+    S.patch(F.tasks, cur.id, { ...to, status: 'open', completedAt: null, missedAt: null, moves: addMoves(cur, from) });
+    return { undo: () => S.patch(F.tasks, cur.id, { ...from, status, completedAt, missedAt, moves: addMoves(freshTask(cur), to) }) };
+  }
+  const old = { times: cur.times || {}, moved: cur.moved || [] };
+  const from = { date: iso, time: timeOn(cur, iso) };
+  const exists = date !== iso && occursOn(cur, date);
+  const f = { moves: addMoves(cur, from) };
+  if (date !== iso) f.moved = [...new Set([...old.moved, iso])].sort().slice(-100);
+  if (date === iso || (exists && time && time !== timeOn(cur, date))) {
+    const keep = Object.entries(old.times).filter(([d]) => d >= addDays(today(), -14));
+    f.times = { ...Object.fromEntries(keep), [date]: time };
+    if (exists) f.moves = addMoves(cur, from, { date, time: timeOn(cur, date) });
+  }
+  S.patch(F.tasks, cur.id, f);
+  let copy = null;
+  if (date !== iso && !exists) {
+    const L = taskHabit(cur);
+    const { title, area, projectId, priority, mine, person, note, alarm } = cur;
+    copy = newTask({ title, area, projectId, priority, mine, person, note, alarm, ...to, fromId: cur.id, ...(L ? { habit: { id: L.h.id } } : {}) });
+    S.upsert(F.tasks, copy);
+  }
+  return {
+    exists,
+    undo: () => { if (copy) S.remove(F.tasks, copy.id); S.patch(F.tasks, cur.id, { ...old, moves: addMoves(freshTask(cur), to) }); },
+  };
 }
 export function toggleTask(t, iso = t._date || t.date) {
   const cur = freshTask(t);
@@ -132,7 +172,13 @@ export function newTask(fields = {}) {
     inCalendar: false, completedAt: null, completions: [], source: 'site', ...fields,
   };
 }
-export const saveTask = (t) => { const { _date, _done, _missed, ...clean } = t; return S.upsert(F.tasks, clean); };
+export const saveTask = (t) => { 
+  const { _date, _done, _missed, ...clean } = t;
+  const old = tasks().find((x) => x.id === t.id);
+  if (old && old.time !== clean.time) clean.prayer = null;
+  if (old && !isRecurring(old) && (old.date !== clean.date || old.time !== clean.time)) clean.moves = addMoves(old, { date: old.date, time: old.time });
+  return S.upsert(F.tasks, clean);
+};
 
 // ===== العادات =====
 export const habits = () => S.items(F.habits).filter((h) => !h.archived).sort((a, b) => (a.order || 99) - (b.order || 99));
@@ -145,7 +191,7 @@ export function logValue(hid, iso) {
   // ما فيه تسجيل، بس المهمة المربوطة عليها صح أو خطأ: ناخذ منها
   const L = linkedTask(hid, iso);
   if (!L) return undefined;
-  if ((L.t.completions || []).includes(L.day)) return L.value;
+  if ((L.t.completions || []).includes(L.day)) return goodValue(L, iso);
   if ((L.t.missed || []).includes(L.day)) return L.h.kind === 'bool' ? false : null;
   return undefined;
 }
@@ -162,7 +208,7 @@ export function setLog(hid, iso, value) {
   else writeLog(hid, iso, value);
   // المهمة المربوطة تنعلم معها: صح إذا نجح، خطأ إذا لا
   const L = linkedTask(hid, iso);
-  if (L) markDay(L.t, L.day, empty ? null : isSuccess(L.h, value) ? 'done' : 'missed');
+  if (L) markDay(L.t, L.day, empty ? null : isSuccess(L.h, value, iso) ? 'done' : 'missed');
 }
 // "ما أدري" أو ما يبي يسجل: يقفل السؤال بدون ما يحسب نجاح
 export const skipLog = (hid, iso) => writeLog(hid, iso, null, { skipped: true });
@@ -176,15 +222,17 @@ function links() {
   if (linkMemo.ts === ts && linkMemo.hs === hs) return linkMemo;
   const byTask = new Map(), byHabit = new Map(), all = habits();
   for (const t of ts) {
-    if (!isRecurring(t)) continue;
+    if (!isRecurring(t) && !t.habit?.id) continue;
     const h = t.habit && t.habit.id ? all.find((x) => x.id === t.habit.id) : all.find((x) => x.kind === 'bool' && nameKey(x.name) === nameKey(t.title));
     if (!h) continue;
-    const L = { t, h, value: t.habit?.value ?? (h.kind === 'bool' ? true : h.target), shift: t.habit?.shift || 0 };
+    const L = { t, h, shift: t.habit?.shift || 0 };
     byTask.set(t.id, L);
-    byHabit.set(h.id, [...(byHabit.get(h.id) || []), L]);
+    if (isRecurring(t)) byHabit.set(h.id, [...(byHabit.get(h.id) || []), L]);
   }
   return (linkMemo = { ts, hs, byTask, byHabit });
 }
+// القيمة اللي تنكتب لما تحط صح
+const goodValue = (L, iso) => L.t.habit?.value ?? (L.h.kind === 'bool' ? true : L.h.mode === 'fajr' ? prayerTimes(iso).fajr : L.h.target);
 const taskHabit = (t) => links().byTask.get(t.id) || null;
 function linkedTask(hid, iso) {
   for (const L of links().byHabit.get(hid) || []) {
@@ -210,19 +258,21 @@ export const isScheduled = (h, iso) => (h.days || [0, 1, 2, 3, 4, 5, 6]).include
 
 // وقت النوم بعد منتصف الليل يعتبر متأخر (01:00 = 25:00)
 const sleepMin = (hm) => { const m = hmToMin(hm); return m < 12 * 60 ? m + 1440 : m; };
-export function isSuccess(h, v) {
+export function isSuccess(h, v, iso = today()) {
   if (v === undefined || v === null || v === '') return false;
   switch (h.kind) {
     case 'bool': return v === true;
     case 'number': return h.direction === 'down' ? +v <= +h.target : +v >= +h.target;
     case 'time':
+      // الصحيان مع الفجر: من ساعة قبل الفجر إلى الشروق
+      if (h.mode === 'fajr') { const p = prayerTimes(iso), m = hmToMin(v); return m >= hmToMin(p.fajr) - 60 && m <= hmToMin(p.sunrise); }
       if (h.mode === 'early') return sleepMin(v) <= sleepMin(h.target);
       return Math.abs(hmToMin(v) - hmToMin(h.target)) <= (h.tolerance ?? 30);
     case 'choice': return (h.good || []).includes(v);
     default: return !!v;
   }
 }
-export const successOn = (h, iso) => isSuccess(h, logValue(h.id, iso));
+export const successOn = (h, iso) => isSuccess(h, logValue(h.id, iso), iso);
 
 export function streak(h) {
   let d = today();
@@ -333,7 +383,7 @@ export function missingDays(includeToday = true) {
     const d = addDays(t0, -i);
     if (d < first) break;
     const hs = habits().filter((h) => askable(h) && isScheduled(h, d) && (h.createdAt || '').slice(0, 10) <= d && !hasLog(h.id, d));
-    const weigh = S.has(F.weights) && weighDay(d) && !S.items(F.weights).some((x) => x.id === 'w-' + d) && taskState(weighTask(d), d) !== 'missed';
+    const weigh = S.has(F.weights) && weighDay(d) && !S.items(F.weights).some((x) => x.id === 'w-' + d) && !['missed', 'moved'].includes(taskState(weighTask(d), d));
     if (hs.length || weigh) out.push({ date: d, habits: hs, weigh });
   }
   return out;

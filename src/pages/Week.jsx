@@ -56,7 +56,8 @@ export default function Week() {
     if (!t) return;
     if (M.isRecurring(t)) { toast('المهمة متكررة. عدل التكرار من داخلها'); return; }
     if (t.date === d) return;
-    S.patch(M.F.tasks, id, { date: d, status: t.status === 'postponed' ? 'open' : t.status });
+    S.patch(M.F.tasks, id, { date: d, status: t.status === 'postponed' ? 'open' : t.status, moves: M.addMoves(t, { date: t.date, time: t.time }) });
+    window.dispatchEvent(new Event('tk-alarms'));
     toast(`انتقلت إلى ${DAY_NAMES[dow(d)]}`);
   };
 

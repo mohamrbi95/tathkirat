@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import * as M from '../lib/model.js';
 import { today, hm12, nowHM } from '../lib/dates.js';
+import { prayerTimes } from '../lib/prayer.js';
 import Icon from './Icon.jsx';
 import Stage, { STAGE_NAMES } from './Stage.jsx';
 
@@ -8,7 +9,8 @@ export function habitTargetLabel(h) {
   switch (h.kind) {
     case 'bool': return 'نعم أو لا';
     case 'number': return `${h.direction === 'down' ? 'أقل من' : 'على الأقل'} ${h.target} ${h.unit || ''}`;
-    case 'time': return h.mode === 'early' ? `قبل ${hm12(h.target)}` : `حول ${hm12(h.target)} (±${h.tolerance ?? 30} د)`;
+    case 'time': if (h.mode === 'fajr') { const p = prayerTimes(today()); return `من الفجر ${hm12(p.fajr)} إلى الشروق ${hm12(p.sunrise)}`; }
+      return h.mode === 'early' ? `قبل ${hm12(h.target)}` : `حول ${hm12(h.target)} (±${h.tolerance ?? 30} د)`;
     case 'choice': return `المطلوب: ${(h.good || []).join(' أو ')}`;
     default: return '';
   }
@@ -35,7 +37,7 @@ function Marks({ state, onSet, label }) {
 export function HabitControl({ h, date = today(), noNow }) {
   const v = M.logValue(h.id, date);
   const [draft, setDraft] = useState(v ?? '');
-  const ok = M.isSuccess(h, v);
+  const ok = M.isSuccess(h, v, date);
   if (h.kind === 'bool') {
     return <Marks label={h.name} state={v === true ? 'done' : v === false ? 'missed' : null} onSet={(st) => M.setLog(h.id, date, st === 'done' ? true : st === 'missed' ? false : undefined)} />;
   }

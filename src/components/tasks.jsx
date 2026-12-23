@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import * as S from '../lib/store.js';
 import * as M from '../lib/model.js';
-import { hm12, relLabel, today, DAY_SHORT, gregLabel, dow } from '../lib/dates.js';
+import { hm12, relLabel, today, DAY_SHORT, DAY_NAMES, gregLabel, dow, addDays, nowHM, hmToMin, minToHm } from '../lib/dates.js';
 import { parseSentence } from '../lib/parse.js';
 import Icon from './Icon.jsx';
 import { openSheet, closeSheet, SheetHead, Seg, Field, Switch, toast, Chips } from './ui.jsx';
@@ -20,8 +20,8 @@ export function TaskItem({ t, showDate, overdue }) {
   const p = M.projectById(t.projectId);
   const done = t._done ?? t.status === 'done';
   const missed = t._missed ?? t.status === 'missed';
-  // خطأ: للي وقتها جا أو فات، وفي يومها
-  const canMiss = !done && (missed || !t._date || (t._date <= today() && (!M.isRecurring(t) || M.occursOn(t, t._date))));
+  // المتكررة: الأزرار تطلع في يومها بس
+  const live = !done && (!M.isRecurring(t) || (!!t._date && M.occursOn(t, t._date)));
   const subDone = (t.subtasks || []).filter((s) => s.done).length;
   const onToggle = () => {
     M.toggleTask(t);
@@ -52,7 +52,12 @@ export function TaskItem({ t, showDate, overdue }) {
           {missed && <span class="tag red">ما سويتها</span>}
         </div>
       </div>
-      {canMiss && (
+      {live && !missed && (
+        <button class="check later" onClick={() => openPostpone(t)} aria-label="أجّلها" title="أجّلها">
+          <span><Icon name="clock" size={15} stroke={2} /></span>
+        </button>
+      )}
+      {live && (
         <button class={'check cross' + (missed ? ' on' : '')} onClick={onMiss} aria-label="ما سويتها" title="ما سويتها">
           <span><Icon name="close" size={14} stroke={2.4} /></span>
         </button>
@@ -65,6 +70,55 @@ export function TaskList({ list, showDate, overdue, empty }) {
   if (!list.length) return empty ? <div class="empty">{empty}</div> : null;
   return <div class="stack">{list.map((t) => <TaskItem key={t.id + (t._date || '')} t={t} showDate={showDate} overdue={overdue} />)}</div>;
 }
+
+// ===== التأجيل =====
+const whenLabel = (d, time) => {
+  const rel = relLabel(d);
+  return rel + (time ? ' ' + hm12(time) : '');
+};
+function PostponeSheet({ t }) {
+  const now = nowHM(), t0 = today();
+  const cur = { date: t._date || t.date || t0, time: t.time || null };
+  // الساعات تنحسب من وقت المهمة، وإذا فات تنحسب من الحين
+  const future = cur.time && (cur.date > t0 || (cur.date === t0 && cur.time > now));
+  const base = future ? cur : { date: t0, time: minToHm(Math.min(1439, Math.ceil(hmToMin(now) / 5) * 5)) };
+  const plus = (h) => { const m = hmToMin(base.time) + h * 60; return { date: addDays(base.date, Math.floor(m / 1440)), time: minToHm(m) }; };
+  const opts = [
+    ['بعد ساعة', plus(1)], ['بعد 3 ساعات', plus(3)],
+    ['بكرة', { date: addDays(t0, 1), time: cur.time }], ['بعد بكرة', { date: addDays(t0, 2), time: cur.time }],
+    ['الأسبوع الجاي', { date: addDays(t0, 7), time: cur.time }],
+  ].filter(([, o]) => o.date !== cur.date || o.time !== cur.time);
+  const [date, setDate] = useState(addDays(t0, 1));
+  const [time, setTime] = useState(cur.time || '');
+  const go = (o) => {
+    if (!o.date) return;
+    if (o.date === cur.date && !o.time) { toast('حدد الوقت'); return; }
+    if (o.date === cur.date && o.time === cur.time) { toast('هذا نفس وقتها الحين'); return; }
+    if (o.date < t0 || (o.date === t0 && o.time && o.time <= now)) { toast('الوقت هذا فات'); return; }
+    const res = M.postpone(t, o.date, o.time || null);
+    const sync = () => window.dispatchEvent(new Event('tk-alarms'));
+    closeSheet(); sync();
+    toast(res.exists ? `${t.title} موجودة أصلاً ${whenLabel(o.date, o.time)}` : `تأجلت: ${whenLabel(o.date, o.time)}`, { label: 'تراجع', fn: () => { res.undo(); sync(); } });
+  };
+  return (
+    <div>
+      <SheetHead title="أجّلها لمتى؟" />
+      <div class="small muted" style={{ marginBottom: 12 }}>{t.title}{M.isRecurring(t) && ' · يتأجل هذا اليوم بس، والتكرار يبقى مثل ما هو'}</div>
+      <div class="stack">
+        {opts.map(([label, o]) => (
+          <button class="btn later-opt" onClick={() => go(o)}><b>{label}</b><span class="muted small num">{DAY_NAMES[dow(o.date)]} {gregLabel(o.date)}{o.time ? ' · ' + hm12(o.time) : ''}</span></button>
+        ))}
+      </div>
+      <h3 style={{ margin: '18px 0 8px' }}>أو حدد بنفسك</h3>
+      <div class="form-grid">
+        <Field label="التاريخ"><input class="input num" type="date" min={t0} value={date} onInput={(e) => setDate(e.currentTarget.value)} /></Field>
+        <Field label="الوقت"><input class="input num" type="time" value={time} onInput={(e) => setTime(e.currentTarget.value)} /></Field>
+        <button class="btn dark full" onClick={() => go({ date, time })}>أجّلها</button>
+      </div>
+    </div>
+  );
+}
+export const openPostpone = (t) => openSheet(<PostponeSheet t={t} />);
 
 export const openTask = (t) => openSheet(<TaskEditor task={M.tasks().find((x) => x.id === t.id) || t} />);
 export const openNewTask = (fields) => openSheet(<TaskEditor task={M.newTask(fields)} isNew />);
