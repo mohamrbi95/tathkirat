@@ -95,7 +95,7 @@ export default function Week() {
                   const p = M.projectById(t.projectId);
                   const al = alarms.get(t.id);
                   return (
-                    <div key={k} class={'mini-task' + (t._done ? ' done' : '')} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)} onClick={() => openTask(t)}
+                    <div key={k} class={'mini-task' + (t._done ? ' done' : '') + (t._missed ? ' missed' : '')} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)} onClick={() => openTask(t)}
                       style={{ borderInlineStart: `3px solid ${p ? p.color : 'var(--line)'}` }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         {(t.time || al) && <div class="tm num">{t.time ? hm12(t.time) : ''}{al && <span title="عليها منبه في التقويم" onClick={(x) => { x.stopPropagation(); openEvent(al); }}> ⏰</span>}</div>}

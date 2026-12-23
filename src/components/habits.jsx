@@ -21,17 +21,23 @@ export function valueLabel(h, v) {
   return String(v);
 }
 
+// صح وخطأ: للنادي وأي عادة مربوطة بمهمة
+function Marks({ state, onSet, label }) {
+  return (
+    <div class="marks">
+      <button class={'check' + (state === 'done' ? ' on' : '')} onClick={() => onSet(state === 'done' ? null : 'done')} aria-label={label + ': صح'}><span><Icon name="check" size={18} stroke={2.4} /></span></button>
+      <button class={'check cross' + (state === 'missed' ? ' on' : '')} onClick={() => onSet(state === 'missed' ? null : 'missed')} aria-label={label + ': خطأ'}><span><Icon name="close" size={17} stroke={2.4} /></span></button>
+    </div>
+  );
+}
+
 // أداة التسجيل حسب نوع القياس
 export function HabitControl({ h, date = today(), noNow }) {
   const v = M.logValue(h.id, date);
   const [draft, setDraft] = useState(v ?? '');
   const ok = M.isSuccess(h, v);
   if (h.kind === 'bool') {
-    return (
-      <button class={'check' + (v === true ? ' on' : '')} style={{ margin: 0 }} onClick={() => M.setLog(h.id, date, v === true ? undefined : true)} aria-label={h.name}>
-        <span style={{ width: 32, height: 32, borderRadius: 9 }}><Icon name="check" size={18} stroke={2.4} /></span>
-      </button>
-    );
+    return <Marks label={h.name} state={v === true ? 'done' : v === false ? 'missed' : null} onSet={(st) => M.setLog(h.id, date, st === 'done' ? true : st === 'missed' ? false : undefined)} />;
   }
   if (h.kind === 'choice') {
     return (
@@ -43,13 +49,15 @@ export function HabitControl({ h, date = today(), noNow }) {
     );
   }
   const commit = (val) => M.setLog(h.id, date, val === '' ? undefined : h.kind === 'number' ? +val : val);
+  const mark = M.habitMark(h.id, date);
   return (
     <div class="row" style={{ gap: 6 }}>
-      <input class="input num" style={{ width: h.kind === 'time' ? 104 : 76, padding: '10px 8px', borderColor: v !== undefined ? (ok ? 'var(--green)' : 'var(--line)') : undefined }}
+      {mark !== undefined && <Marks label={h.name} state={mark} onSet={(st) => M.setHabitMark(h.id, date, st)} />}
+      <input class="input num" style={{ width: h.kind === 'time' ? 104 : 76, padding: '10px 8px', borderColor: v !== undefined && v !== null ? (ok ? 'var(--green)' : 'var(--line)') : undefined }}
         type={h.kind === 'time' ? 'time' : 'number'} inputMode="decimal" step="any" value={draft}
         onInput={(e) => setDraft(e.currentTarget.value)} onBlur={() => draft !== (v ?? '') && commit(draft)}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-      {h.kind === 'time' && v === undefined && !noNow && (
+      {h.kind === 'time' && v === undefined && mark === undefined && !noNow && (
         <button class="btn sm ghost" style={{ padding: '0 6px' }} onClick={() => { const n = nowHM(); setDraft(n); commit(n); }}>الحين</button>
       )}
     </div>

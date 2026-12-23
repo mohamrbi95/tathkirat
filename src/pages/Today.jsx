@@ -17,11 +17,10 @@ export default function Today() {
   useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(id); }, []);
   const d = today();
   const list = M.tasksOn(d);
-  const open = list.filter((t) => !t._done);
+  const open = list.filter((t) => !t._done && !t._missed);
   const done = list.filter((t) => t._done);
   const late = M.overdue();
-  const linked = M.taskLinkedHabitIds();
-  const habits = M.habits().filter((h) => M.isScheduled(h, d) && !linked.has(h.id));
+  const habits = M.habits().filter((h) => M.isScheduled(h, d));
   const habitsDone = habits.filter((h) => M.successOn(h, d)).length;
   const stale = M.staleFollowups();
   const now = nowHM();
@@ -30,7 +29,7 @@ export default function Today() {
   // خط اليوم: المهام بوقت + أوقات الصلاة + الحين
   // المنجز يبقى مكانه مشطوب
   const timed = list.filter((t) => t.time);
-  const untimed = [...list.filter((t) => !t.time)].sort((a, b) => (a._done ? 1 : 0) - (b._done ? 1 : 0));
+  const untimed = [...list.filter((t) => !t.time)].sort((a, b) => (a._done || a._missed ? 1 : 0) - (b._done || b._missed ? 1 : 0));
   const rows = [
     ...timed.map((t) => ({ k: 't' + t.id, time: t.time, t })),
     ...prayerList(d).map((p) => ({ k: 'p' + p.key, time: p.time, p })),

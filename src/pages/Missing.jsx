@@ -22,7 +22,7 @@ function HabitAsk({ h, date }) {
     <div class="miss-row">
       <div class="miss-name">
         <b>{h.name}</b>
-        <span class="tiny muted">{h.id === 'h-sleep' ? 'متى نمت الليلة اللي قبله' : habitTargetLabel(h)}</span>
+        <span class="tiny muted">{habitTargetLabel(h)}</span>
       </div>
       <div class="miss-ctl">
         {h.kind === 'bool' ? <BoolChoice h={h} date={date} /> : <HabitControl h={h} date={date} noNow={date !== today()} />}
@@ -67,7 +67,7 @@ export default function Missing() {
 
       {late.length > 0 && (
         <Section title="مهام فاتت وما قفلتها" count={late.length}>
-          <div class="tiny muted" style={{ marginBottom: 8 }}>علّم اللي خلصته. واللي ما خلصته افتحه وغيّر تاريخه</div>
+          <div class="tiny muted" style={{ marginBottom: 8 }}>صح إذا سويتها، وخطأ إذا راح وقتها وما سويتها. وتقدر تفتحها وتغيّر تاريخها</div>
           <TaskList list={late} overdue />
         </Section>
       )}

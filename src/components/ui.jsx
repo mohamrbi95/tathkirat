@@ -108,7 +108,7 @@ export function Progress({ value }) {
 export function Ring({ value = 0, size = 48, label, color = 'var(--ink)' }) {
   const r = (size - 6) / 2, c = 2 * Math.PI * r;
   return (
-    <div class="ring" style={{ width: size, height: size }}>
+    <div class="ring" style={`width:${size}px;height:${size}px`}>
       <svg width={size} height={size}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" stroke-width="5" />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} stroke-width="5" stroke-linecap="round" stroke-dasharray={c} stroke-dashoffset={c * (1 - Math.min(1, value))} />

@@ -11,7 +11,7 @@ export function GoalEditor({ g: init, isNew }) {
   const [g, setG] = useState({ taskIds: [], habitIds: [], ...init });
   const set = (k, v) => setG((x) => ({ ...x, [k]: v }));
   const toggle = (k, id) => set(k, g[k].includes(id) ? g[k].filter((x) => x !== id) : [...g[k], id]);
-  const openTasks = M.tasks().filter((t) => t.status !== 'done' || g.taskIds.includes(t.id));
+  const openTasks = M.tasks().filter((t) => (t.status !== 'done' && t.status !== 'missed') || g.taskIds.includes(t.id));
   return (
     <div>
       <SheetHead title={isNew ? 'هدف جديد' : 'تعديل الهدف'}>

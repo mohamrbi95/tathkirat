@@ -144,7 +144,7 @@ export async function syncAlarms(force = false) {
     for (let i = 0; i < 14; i++) {
       const d = addDays(from, i);
       for (const t of M.tasksOn(d)) {
-        if (!t.alarm || !t.time || t._done) continue;
+        if (!t.alarm || !t.time || t._done || t._missed) continue;
         if (d === from && t.time < now) continue;
         want.push({ acc: t.area === 'work' ? 'work' : 'personal', date: d, time: t.time, title: t.title });
       }

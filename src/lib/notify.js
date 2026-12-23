@@ -38,7 +38,8 @@ export function check(missingTime) {
   if (!isOn()) return;
   const d = today(), now = nowHM();
   for (const t of M.tasksOn(d)) {
-    if (!t.time || t._done || t.time !== now) continue;
+    if (!t.time || t._done || t._missed || t.time !== now) continue;
+    if (t.habit && !t.alarm) continue;
     if (once(`t_${t.id}_${d}_${now}`)) show('⏰ ' + t.title, 'افتح تذكيراتي وصح عليها إذا خلصتها');
   }
   if (missingTime && now === missingTime && once('m_' + d)) {

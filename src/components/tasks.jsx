@@ -19,13 +19,20 @@ export function ProjectTag({ id }) {
 export function TaskItem({ t, showDate, overdue }) {
   const p = M.projectById(t.projectId);
   const done = t._done ?? t.status === 'done';
+  const missed = t._missed ?? t.status === 'missed';
+  // خطأ: للي وقتها جا أو فات، وفي يومها
+  const canMiss = !done && (missed || !t._date || (t._date <= today() && (!M.isRecurring(t) || M.occursOn(t, t._date))));
   const subDone = (t.subtasks || []).filter((s) => s.done).length;
   const onToggle = () => {
     M.toggleTask(t);
     if (!done) toast('تم الإنجاز ✓', { label: 'تراجع', fn: () => M.toggleTask({ ...M.tasks().find((x) => x.id === t.id), _date: t._date }) });
   };
+  const onMiss = () => {
+    M.toggleMissed(t);
+    if (!missed) toast('انسجلت: ما سويتها', { label: 'تراجع', fn: () => M.toggleMissed(t) });
+  };
   return (
-    <div class={'task fade-in' + (done ? ' done' : '') + (overdue ? ' overdue' : '')}>
+    <div class={'task fade-in' + (done ? ' done' : '') + (missed ? ' missed' : '') + (overdue ? ' overdue' : '')}>
       {p && <span class="bar" style={{ background: p.color }} />}
       <button class={`check p-${t.priority}` + (done ? ' on' : '')} onClick={onToggle} aria-label="إنجاز">
         <span><Icon name="check" size={15} stroke={2.4} /></span>
@@ -42,8 +49,14 @@ export function TaskItem({ t, showDate, overdue }) {
           {t.alarm && <Icon name="bell" size={13} />}
           {t.subtasks && t.subtasks.length > 0 && <span class="num">{subDone}/{t.subtasks.length}</span>}
           {t.source === 'chat' && <span class="tiny">من المحادثة</span>}
+          {missed && <span class="tag red">ما سويتها</span>}
         </div>
       </div>
+      {canMiss && (
+        <button class={'check cross' + (missed ? ' on' : '')} onClick={onMiss} aria-label="ما سويتها" title="ما سويتها">
+          <span><Icon name="close" size={14} stroke={2.4} /></span>
+        </button>
+      )}
     </div>
   );
 }
@@ -103,7 +116,7 @@ export function TaskEditor({ task, isNew }) {
           <Seg value={t.mine ? 'me' : 'other'} options={[['me', 'حقتي'], ['other', 'مو حقتي']]} onChange={(v) => set('mine', v === 'me')} />
         </Field>
         {!t.mine && <Field label="اسم الشخص" full><input class="input" value={t.person} onInput={(e) => set('person', e.currentTarget.value)} /></Field>}
-        <Field label="الحالة" full><Seg value={t.status} options={[['open', 'مفتوحة'], ['done', 'منجزة'], ['postponed', 'مؤجلة']]} onChange={(v) => setT((x) => ({ ...x, status: v, completedAt: v === 'done' ? new Date().toISOString() : null }))} /></Field>
+        <Field label="الحالة" full><Seg value={t.status} options={[['open', 'مفتوحة'], ['done', 'منجزة'], ['missed', 'ما سويتها'], ['postponed', 'مؤجلة']]} onChange={(v) => setT((x) => ({ ...x, status: v, completedAt: v === 'done' ? new Date().toISOString() : null }))} /></Field>
         <Field label="التكرار" full>
           <Seg value={t.repeat.type} options={Object.entries(REPEAT)} onChange={(v) => set('repeat', { type: v, days: v === 'weekly' ? (t.repeat.days?.length ? t.repeat.days : [dow(t.date || today())]) : undefined })} />
         </Field>

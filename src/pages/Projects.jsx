@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import * as M from '../lib/model.js';
+import { today } from '../lib/dates.js';
 import * as S from '../lib/store.js';
 import { PROJECT_COLORS } from '../lib/seed.js';
 import { useStore, Section, Empty, openSheet, closeSheet, SheetHead, Field, Seg, Switch, toast, Progress } from '../components/ui.jsx';
@@ -74,7 +75,7 @@ export function ProjectPage({ arg }) {
   const p = M.projectById(arg);
   if (!p) return <Empty>المشروع مو موجود. <a href="#/projects">ارجع للمشاريع</a></Empty>;
   const ts = M.tasks().filter((t) => t.projectId === p.id);
-  const open = ts.filter((t) => t.status !== 'done' || M.isRecurring(t)).map((t) => ({ ...t, _date: t.date })).sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : 1));
+  const open = ts.filter((t) => (t.status !== 'done' && t.status !== 'missed') || M.isRecurring(t)).map((t) => (M.isRecurring(t) ? M.onDay(t, today()) : { ...t, _date: t.date })).sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : 1));
   const done = ts.filter((t) => t.status === 'done' && !M.isRecurring(t)).sort((a, b) => ((b.completedAt || '') > (a.completedAt || '') ? 1 : -1));
   const fus = M.followups().filter((f) => f.projectId === p.id);
   const notes = S.items(M.F.notes).filter((n) => n.projectId === p.id);

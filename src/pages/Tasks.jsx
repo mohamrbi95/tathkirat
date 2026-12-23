@@ -35,7 +35,7 @@ export default function Tasks() {
       <div class="row"><h1 style={{ flex: 1 }}>المهام</h1><button class="btn dark sm" onClick={() => openNewTask()}><Icon name="plus" size={16} />جديدة</button></div>
       <div class="search" style={{ marginBottom: 12 }}><Icon name="search" size={18} /><input class="input" placeholder="ابحث في المهام..." value={q} onInput={(e) => setQ(e.currentTarget.value)} /></div>
       <div class="stack" style={{ gap: 8 }}>
-        <Chips value={status} onChange={setStatus} options={[['open', 'مفتوحة'], ['done', 'منجزة'], ['postponed', 'مؤجلة'], ['all', 'الكل']]} />
+        <Chips value={status} onChange={setStatus} options={[['open', 'مفتوحة'], ['done', 'منجزة'], ['missed', 'ما سويتها'], ['postponed', 'مؤجلة'], ['all', 'الكل']]} />
         <Chips value={when} onChange={setWhen} options={[['all', 'كل التواريخ'], ['today', 'اليوم'], ['week', 'هالأسبوع'], ['late', 'متأخرة'], ['later', 'بعدين'], ['nodate', 'بدون تاريخ']]} />
         <Chips value={prio} onChange={setPrio} options={[['all', 'كل الأولويات'], ['urgent', 'عاجل'], ['important', 'مهم'], ['normal', 'عادي']]} />
         <Chips value={proj} onChange={setProj} options={[['all', 'كل المشاريع'], ...M.projects().map((p) => [p.id, p.name, p.color]), ['none', 'بدون مشروع']]} />
@@ -45,7 +45,7 @@ export default function Tasks() {
       </Section>
       {recurring.length > 0 && (
         <Section title="المهام المتكررة" count={recurring.length}>
-          <TaskList list={recurring.map((t) => ({ ...t, _date: today(), _done: M.isDoneOn(t, today()) }))} />
+          <TaskList list={recurring.map((t) => M.onDay(t, today()))} />
         </Section>
       )}
     </div>

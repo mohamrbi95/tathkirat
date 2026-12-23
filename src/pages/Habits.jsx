@@ -60,10 +60,11 @@ export function HabitEditor({ h: init, isNew }) {
 export const newHabit = () => ({ id: S.uid('h-'), name: '', kind: 'bool', target: true, direction: 'up', unit: '', mode: 'early', days: [0, 1, 2, 3, 4, 5, 6], style: 'plant', fixed: false, order: 50 });
 
 function LogDay({ h, date }) {
+  useStore();
   return (
     <div>
       <SheetHead title={`${h.name} · ${gregLabel(date)}`} />
-      <div class="row" style={{ justifyContent: 'center', padding: '16px 0' }}><HabitControl h={h} date={date} /></div>
+      <div class="row" style={{ justifyContent: 'center', padding: '16px 0' }}><HabitControl key={String(M.logValue(h.id, date))} h={h} date={date} /></div>
       <button class="btn dark" style={{ width: '100%' }} onClick={closeSheet}>تم</button>
     </div>
   );
